@@ -189,6 +189,9 @@ details.card[open] > summary{background:var(--panel2)}
 .shipbtn:hover{filter:none;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.15)}
 .partbtn{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-weight:600;font-size:14px}
 .partbtn:hover{background:var(--panel);border-color:var(--muted)}
+/* 30 Nov: Hold order sits next to Fulfil on the row, for whoever's allowed to hold orders */
+.r-act .holdq{width:auto;margin:0;white-space:nowrap;display:inline-flex;align-items:center;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-weight:600;font-size:14px;cursor:pointer}
+.r-act .holdq:hover{border-color:var(--muted)}
 .chev{width:22px;height:22px;display:grid;place-items:center;color:var(--muted);transition:transform .15s;flex:0 0 22px}
 .chev svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 details.card[open] .chev{transform:rotate(180deg)}
@@ -325,7 +328,7 @@ function card(o){
       <div class="r-cust"><div class="cust">${esc(o.customer)}</div>${where ? `<div class="meta">${esc(where)}</div>` : ''}</div>
       <div class="r-prod">${prod}</div>
       <div class="r-tags"><div class="tags">${tags.join('')}</div></div>
-      <div class="r-act">${ship}${part}<span class="chev">${CHEV}</span></div>
+      <div class="r-act">${window.TSDHold ? TSDHold.button(o, 'holdq') : ''}${ship}${part}<span class="chev">${CHEV}</span></div>
     </summary>
     <div class="r-x">
       <div>
@@ -350,7 +353,6 @@ function card(o){
           ${o.stock_issue ? `<button class="foundbtn" data-id="${o.id}" data-no="${esc(o.no || '')}">Stock found</button>` : `<button class="stockbtn" data-id="${o.id}">Can't find stock</button>`}
           <button class="priobtn" data-id="${o.id}" data-no="${esc(o.no || '')}" data-on="${o.priority ? '0' : '1'}">${o.priority ? 'Unflag priority' : 'Flag as priority – due today'}</button>
           ${DC() ? `<button class="backbtn" data-id="${o.id}">Back to the release queue</button>` : ''}`}
-          ${window.TSDHold ? TSDHold.button(o, 'holdbtn') : ''}
           <button class="notebtn" data-id="${o.id}" data-kind="${COLL ? 'collection' : 'delivery'}">Print note</button>
           ${COLL ? '' : `<button class="notebtn lblbtn" data-id="${o.id}">Address label</button>`}
         </div>
@@ -778,7 +780,7 @@ setTimeout(() => location.reload(), 6 * 3600e3);
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261130001';
+  const BUILD = '20261130002';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
