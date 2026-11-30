@@ -79,6 +79,8 @@ table.ol td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:m
 a.trk{color:var(--blue,#35D0C5);font-weight:700;text-decoration:none;white-space:nowrap}a.trk:hover{text-decoration:underline}
 #pv{width:100%;height:62vh;border:0;background:#fff;border-radius:8px}.on{color:var(--good)}.off{color:var(--bad)}
 @media(max-width:700px){table.ol .hm{display:none}}
+/* 30 Nov: held orders. Cancelled in the system = greyed out and struck through; on hold = red pill */
+tr.xcan td{opacity:.5} tr.xcan .ono{text-decoration:line-through} .st.hold{background:var(--bad);color:#fff}
 </style>
 <script src="theme.js?v=20261126a"></script>
 </head>
@@ -90,6 +92,7 @@ a.trk{color:var(--blue,#35D0C5);font-weight:700;text-decoration:none;white-space
 <script src="auth.js?v=20261113143211"></script>
 <script src="activity.js?v=20261113143211"></script>
 <script src="pay.js?v=20261113143211"></script>
+<script src="hold.js?v=20261130a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/orders';
 const WH_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/warehouse';
@@ -99,6 +102,7 @@ const mem = {};
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
 const PR = { dispatch: 'Dispatch printer', counter: 'Bromham counter printer', wbcounter: 'Wootton Bassett counter printer', office: 'Office printer' };
 const lastPr = () => { try { return localStorage.getItem('tsd_print_pr'); } catch(e){ return null; } };
+let HM = {};   // 30 Nov: sale_id -> {state:'held'|'cancelled', by, at, reason}
 let token = store.get('tsd_me_token'), D = null, timer, q = (OPEN && OPEN.startsWith('q:') ? OPEN.slice(2) : ''), loc = '', status = (OPEN && OPEN.startsWith('q:') ? 'all' : 'open'), qt;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dmy = s => s ? new Date(String(s).slice(0,10) + 'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : '';
@@ -155,14 +159,16 @@ function shell(){
   document.getElementById('sq').oninput = e => { q = e.target.value; clearTimeout(qt); qt = setTimeout(load, 350); };
   document.getElementById('sl').onchange = e => { loc = e.target.value; load(); }; document.getElementById('ss').onchange = e => { status = e.target.value; load(); };
 }
+if (window.TSDHold) TSDHold.setToken(() => token);
+const holdMap = () => window.TSDHold ? TSDHold.api('?map=1').then(j => j.map || {}).catch(() => HM) : Promise.resolve({});
 async function load(){
-  try { D = await api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=' + status); draw(); }
+  try { const [d, hm] = await Promise.all([api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=' + status), holdMap()]); D = d; HM = hm; draw(); }
   catch(x){ if (x.message !== 'login') { const l = document.getElementById('list'); if (l) l.innerHTML = `<div class="empty">${esc(x.message)}</div>`; } }
 }
 function draw(){
   const stn = document.getElementById('stn'); if (stn) stn.innerHTML = ['dispatch', 'office'].map(p => D.online[p] ? `<b class="on">● ${PR[p]} connected</b>` : `<b class="off">● ${PR[p]} not connected</b>`).join(' &nbsp; ') + ' <span class="sub">(you can still print from this screen)</span>';
   document.getElementById('list').innerHTML = D.orders.length ? `<table class="ol"><tr><th>Order</th><th>Date</th><th>Customer</th><th class="hm">Site</th><th>Status</th><th>Tracking</th>${D.can_price ? '<th class="r hm">Ex VAT</th>' : ''}<th></th></tr>` +
-    D.orders.map(o => `<tr class="clk" data-row="${o.id}"><td><b>${esc(o.no)}</b>${o.ref ? `<div class="sub">Web #${esc(o.ref)}</div>` : ''}${o.prints ? `<div class="sub" title="Last printed ${esc(when(o.prints.at))} by ${esc(o.prints.by)} (${esc(PN[o.prints.printer] || o.prints.printer)})">printed${o.prints.n > 1 ? ' ×' + o.prints.n : ''} · ${esc(o.prints.by)}</div>` : ''}</td><td>${dmy(o.date)}</td><td>${esc(o.customer)}</td><td class="hm">${esc(o.location)}</td><td><span class="st ${esc(o.status)}">${esc(o.status)}</span></td><td>${trackLinks(o.parcels, o.postcode, false)}</td>${D.can_price ? `<td class="r hm">${gbp(o.total)}</td>` : ''}<td class="r"><button class="pbtn" data-o="${o.id}">Print…</button></td></tr>`).join('') + '</table>' + (D.orders.length >= 100 ? '<div class="sub" style="margin-top:8px">Showing the latest 100. Search to narrow it down.</div>' : '') : '<div class="empty">No orders match.</div>';
+    D.orders.map(o => `<tr class="clk${HM[o.id] && HM[o.id].state === 'cancelled' ? ' xcan' : ''}" data-row="${o.id}"><td><b class="ono">${esc(o.no)}</b>${o.ref ? `<div class="sub">Web #${esc(o.ref)}</div>` : ''}${o.prints ? `<div class="sub" title="Last printed ${esc(when(o.prints.at))} by ${esc(o.prints.by)} (${esc(PN[o.prints.printer] || o.prints.printer)})">printed${o.prints.n > 1 ? ' ×' + o.prints.n : ''} · ${esc(o.prints.by)}</div>` : ''}</td><td>${dmy(o.date)}</td><td>${esc(o.customer)}${holdLine(o)}</td><td class="hm">${esc(o.location)}</td><td><span class="st ${esc(o.status)}">${esc(o.status)}</span>${holdPill(o)}</td><td>${trackLinks(o.parcels, o.postcode, false)}</td>${D.can_price ? `<td class="r hm">${gbp(o.total)}</td>` : ''}<td class="r"><button class="pbtn" data-o="${o.id}">Print…</button></td></tr>`).join('') + '</table>' + (D.orders.length >= 100 ? '<div class="sub" style="margin-top:8px">Showing the latest 100. Search to narrow it down.</div>' : '') : '<div class="empty">No orders match.</div>';
   document.querySelectorAll('a.trk').forEach(a => a.onclick = e => { e.stopPropagation(); if (a.dataset.pf) trackPalletforce(a.dataset.pf, a.dataset.pfPc); });
   document.querySelectorAll('[data-o]').forEach(b => b.onclick = e => { e.stopPropagation(); printDlg(D.orders.find(o => o.id === b.dataset.o)); });
   document.querySelectorAll('tr[data-row]').forEach(r => r.onclick = () => openOrder({ id: r.dataset.row }));
@@ -226,15 +232,58 @@ async function openOrder(ref){
       <table class="ol"><tr><th>SKU</th><th>Description</th><th class="r">Qty</th>${P ? '<th class="r">Unit price</th><th class="r">Total ex VAT</th>' : ''}</tr>${li}</table>
       ${P ? `<div class="tot"><div><span>Products</span><span>${gbp(prod)}</span></div>${Math.abs(other) > 0.004 ? `<div><span>Delivery / other</span><span>${gbp(other)}</span></div>` : ''}<div><span>Total ex VAT</span><span>${gbp(net)}</span></div><div><span>VAT (20%)</span><span>${gbp(net * 0.2)}</span></div><div class="g"><span>Total inc VAT</span><span>${gbp(net * 1.2)}</span></div></div>` : ''}
       ${printBlock(j)}
-      ${whBlock(j)}
+      <div id="holdhost"></div><div id="whhost">${whBlock(j)}</div>
       <div class="sub">${o.qty != null ? o.qty + ' items' : ''}${o.weight ? ' · approx ' + Math.round(+o.weight) + ' kg' : ''}</div>
       <div id="payhost"></div>
-      <div class="row"><button class="pbtn" id="vpr">Print…</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+      <div class="row"><button class="pbtn" id="vhold" style="display:none">Hold order</button><button class="pbtn" id="vpr">Print…</button><button class="btn" onclick="closeModal()">Close</button></div>`);
     if (o.id && window.TSDPay) TSDPay.panel(document.getElementById('payhost'), { token: () => token, saleId: o.id, toast, quiet: true });   // payment links (only shows for people with the New sale screen)
     document.getElementById('mbox').style.maxWidth = '1000px'; document.getElementById('mbox').style.maxHeight = '92vh'; document.getElementById('mbox').style.overflow = 'auto';
     wireWh(j);
+    holdPanel(o, j);
     document.getElementById('vpr').onclick = () => { if (!D) return toast('Print from the order list'); printDlg({ id: o.id, no: o.no, customer: o.customer }); };
   } catch(x){ if (x.message === 'login') return; modal(`<div class="sub">${esc(x.message)}</div><div class="row"><button class="btn" onclick="closeModal()">Close</button></div>`); }
+}
+// 30 Nov: held orders. The list greys out orders cancelled in the system and flags ones on hold; the pop-up says why,
+// and anyone allowed to hold orders gets "Hold order" (or "Put back on hold" on a cancelled one).
+const HKIND = { hold: 'put on hold', release: 'released', cancel: 'cancelled', undo: 'cancel undone' };
+function holdLine(o){
+  const h = HM[o.id]; if (!h) return '';
+  return h.state === 'cancelled' ? `<div class="sub" style="font-style:italic">Cancelled in the system by ${esc(h.by || '')}, ${esc(dmy(h.at))}${h.reason ? ' · ' + esc(h.reason) : ''}</div>`
+    : `<div class="sub">On hold · ${esc(h.by || '')}, ${esc(when(h.at))}</div>`;
+}
+function holdPill(o){
+  const h = HM[o.id]; if (!h) return '';
+  return h.state === 'cancelled' ? ' <span class="st" title="Cancelled in the system. Not voided in Cin7.">CANCELLED</span>' : ' <span class="st hold">ON HOLD</span>';
+}
+function gotoHeld(){
+  try { if (window.parent !== window) { window.parent.postMessage({ tsdGoto: { screen: 'held' } }, location.origin); return; } } catch(e){}
+  location.href = 'held.html';
+}
+async function holdPanel(o, j){
+  if (!window.TSDHold || !o.id) return;
+  const host = document.getElementById('holdhost');
+  let r; try { r = await TSDHold.api('?sale=' + encodeURIComponent(o.id)); } catch(e){ return; }
+  if (!host || host !== document.getElementById('holdhost')) return;   // a different pop-up is open now
+  const h = r.hold, can = !!r.can, hb = document.getElementById('vhold');
+  if (!h) {
+    if (can && j.where !== 'done' && hb) {
+      hb.style.display = '';
+      hb.onclick = () => { TSDHold.onDone = () => { openOrder({ id: o.id }); load(); }; TSDHold.open({ id: o.id, no: o.no, customer: o.customer }); };
+    }
+    return;
+  }
+  const wh = document.getElementById('whhost'); if (wh) wh.style.display = 'none';
+  const notes = (h.notes || []).map(n => `<div style="margin-top:6px;font-size:14px"><b>${esc(n.by)}</b> <span class="sub">${esc(when(n.at))}${HKIND[n.kind] ? ' · ' + HKIND[n.kind] : ''}</span>${n.note ? '<br>' + esc(n.note) : ''}</div>`).join('');
+  host.innerHTML = h.state === 'held'
+    ? `<div class="dn" style="background:var(--panel2);border-color:var(--bad)"><div class="k" style="color:var(--bad)">On hold</div><b>Off every warehouse screen</b> since ${esc(when(h.held_at))}, held by ${esc(h.held_by)}.${notes}${can ? '<div style="margin-top:10px"><button class="pbtn" id="hgo">Open Held orders →</button></div>' : ''}</div>`
+    : `<div class="dn" style="background:var(--panel2);border-color:var(--line)"><div class="k">Cancelled in the system</div>By ${esc(h.closed_by || '')}, ${esc(when(h.closed_at))}.${h.cancel_reason ? ' Reason: ' + esc(h.cancel_reason) : ''}${notes}
+       <div class="sub" style="margin-top:8px">This hasn't voided the order in Cin7. If it shouldn't be actioned any further, void it in Cin7.</div>${can ? '<div style="margin-top:10px"><button class="pbtn" id="hundo">Put back on hold</button></div>' : ''}</div>`;
+  const g = document.getElementById('hgo'); if (g) g.onclick = () => { closeModal(); gotoHeld(); };
+  const u = document.getElementById('hundo'); if (u) u.onclick = async () => {
+    u.disabled = true;
+    try { await TSDHold.api('', { action: 'undo', hold_id: h.id }); toast(`${o.no} is back on hold`); openOrder({ id: o.id }); load(); }
+    catch(e){ toast(e.message); u.disabled = false; }
+  };
 }
 function printDlg(o){
   const docs = [['pick', 'Pick sheet', 'no prices'], ['picklist', 'Pick list', 'with bin locations'], ['packslip', 'Packing slip', 'no prices'], ...(D.can_price ? [['order', 'Sales order', 'with prices'], ['quote', 'Quote', 'with prices'], ['proforma', 'Proforma invoice', 'with bank details'], ['invoice', 'VAT invoice', 'from Cin7']] : [])];
@@ -274,7 +323,7 @@ TSDAuth.mount(t => { token = t; start(); });
 </script>
 <script>
 (function(){
-  const BUILD = '20261126001';
+  const BUILD = '20261130001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement; return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
   async function check(){ try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); } if (newer && !busy()) location.reload(); } catch(e){} }
