@@ -77,6 +77,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:po
 <div id="toast"></div>
 <script src="auth.js?v=20261113143211"></script>
 <script src="activity.js?v=20261113143211"></script>
+<script src="hold.js?v=20261130a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/orders';
 const OPEN = new URLSearchParams(location.search).get('open');
@@ -86,6 +87,7 @@ const PR = { dispatch: 'Dispatch printer', counter: 'Bromham counter printer', w
 const lastPr = () => { try { return localStorage.getItem('tsd_print_pr') || 'dispatch'; } catch(e){ return 'dispatch'; } };
 const setPr = p => { try { localStorage.setItem('tsd_print_pr', p); } catch(e){} };
 let token = store.get('tsd_me_token'), D = null, timer;
+if (window.TSDHold) TSDHold.setToken(() => token);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dmy = s => s ? new Date(String(s).slice(0,10) + 'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : '';
 const when = s => { const d = new Date(s), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'Today ' + t : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + t; };
@@ -129,7 +131,13 @@ function shell(){
 
 async function load(){
   const q = document.getElementById('sq').value.trim(), loc = document.getElementById('sl').value;
-  try { D = await api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=open'); draw(); }
+  try {
+    // 30 Nov: orders on hold or cancelled in the system aren't printed from here (they're on Held orders)
+    const [d, hm] = await Promise.all([api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=open'),
+      window.TSDHold ? TSDHold.api('?map=1').then(j => j.map || {}).catch(() => ({})) : Promise.resolve({})]);
+    const before = (d.orders || []).length; d.orders = (d.orders || []).filter(o => !hm[o.id]); d.held_out = before - d.orders.length;
+    D = d; draw();
+  }
   catch(x){ if (x.message !== 'login') { const l = document.getElementById('list'); if (l) l.innerHTML = `<div class="empty">${esc(x.message)}</div>`; } }
 }
 
@@ -139,7 +147,7 @@ function draw(){
   // drop selections for orders no longer on screen
   const ids = new Set((D.orders || []).map(o => o.id)); [...SELECTED].forEach(id => { if (!ids.has(id)) SELECTED.delete(id); });
   const boCount = (D.orders || []).filter(isBO).length, allCount = (D.orders || []).filter(o => !isPrinted(o) && !isBO(o)).length;
-  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${boCount ? ` · <b>${boCount}</b> backordered` : ''}`;
+  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${boCount ? ` · <b>${boCount}</b> backordered` : ''}${D.held_out ? ` · ${D.held_out} on hold or cancelled, not shown` : ''}`;
   const bw = document.getElementById('bowarn');
   if (boCount) { bw.style.display = 'block'; bw.textContent = `${boCount} backordered order${boCount === 1 ? ' is' : 's are'} left out of "Print all unprinted" — check stock first, then print it from the order itself if you're happy to go.`; }
   else bw.style.display = 'none';
@@ -224,7 +232,7 @@ TSDAuth.mount(t => { token = t; start(); });
 </script>
 <script>
 (function(){
-  const BUILD = '20261127001';
+  const BUILD = '20261130001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement; return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
   async function check(){ try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); } if (newer && !busy()) location.reload(); } catch(e){} }

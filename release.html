@@ -90,6 +90,7 @@ details.lines ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink
 <div id="toast"></div>
 <script src="auth.js?v=20261118221130"></script>
 <script src="activity.js?v=20261118221130"></script>
+<script src="hold.js?v=20261130a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/dispatch';
 const mem = {};
@@ -121,6 +122,9 @@ async function api(body){
 }
 function showLogin(msg){ $('app').style.display = 'none'; $('login').style.display = 'flex'; if (msg) $('lerr').textContent = msg; }
 function start(){ $('login').style.display = 'none'; $('app').style.display = 'block'; load(); }
+// 30 Nov: Hold order (off every warehouse screen, onto Held orders). Not the same as "Hold" here, which only keeps an
+// order in this queue for dispatch control. Shown in the order's Details pop-up for anyone allowed to hold orders.
+if (window.TSDHold) { TSDHold.setToken(() => token); TSDHold.onDone = () => { closeModal(); load(); }; TSDHold.ready(); }
 
 async function load(){
   try { D = await api(); render(); }
@@ -289,6 +293,7 @@ async function detailModal(id){
   modal('<h3>Loading…</h3>');
   try {
     const d = await api({ action: 'detail', id });
+    if (window.TSDHold) await TSDHold.ready();
     const rows = (d.lines || []).map(l => {
       const short = N(l.bo) > 0 && l.available != null && N(l.available) < 0;
       return `<tr><td>${esc(l.sku)}</td><td>${esc(l.name)}</td><td style="text-align:right">${N(l.qty)}</td>
@@ -310,7 +315,7 @@ async function detailModal(id){
         <thead><tr style="color:var(--muted);text-align:left"><th>SKU</th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">B/O</th><th style="text-align:right">On hand</th><th style="text-align:right">On order</th><th style="text-align:right">Available</th><th>Next in</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="8" class="empty">No lines</td></tr>'}</tbody>
       </table></div>
-      <div style="display:flex;justify-content:flex-end"><button class="btn" id="dc">Close</button></div>`);
+      <div style="display:flex;justify-content:flex-end;gap:8px">${window.TSDHold ? TSDHold.button({ id, no: d.no, customer: d.customer }, 'btn') : ''}<button class="btn" id="dc">Close</button></div>`);
     $('dc').onclick = closeModal;
   } catch (e) {
     modal(`<h3>Couldn't load</h3><div class="sub">${esc(e.message)}</div><div style="display:flex;justify-content:flex-end"><button class="btn" id="dc">Close</button></div>`);

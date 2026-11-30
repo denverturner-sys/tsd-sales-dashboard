@@ -7,6 +7,7 @@
 <link rel="manifest" href="manifest-dispatch.json">
 <script>{ const q = new URLSearchParams(location.search); if (q.get('tab') === 'collections') document.querySelector('link[rel=manifest]').href = q.get('loc') === 'wb' ? 'manifest-collections-wb.json' : 'manifest-collections.json'; }</script>
 <script src="wh-auth.js?v=20261118182011"></script>
+<script src="hold.js?v=20261130a"></script>
 <script src="note.js?v=20261118182011"></script>
 <script src="activity.js?v=20261118182011"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -266,6 +267,12 @@ let data = null, undoId = null, toastTimer;
 // 18 Nov: dispatch control. When the office has switched it on, courier and van are the office's call; warehouse sends problems back.
 const DC = () => !!(data && data.dispatch_on) && !COLL;
 const PLAN = () => !!(data && data.me && data.me.planner);
+// 30 Nov: Hold order (the office, or anyone ticked "Hold orders"; see hold.js). The button only shows once the system
+// confirms this login can hold. A held order comes off this screen at once and goes on the Held orders list.
+if (window.TSDHold) {
+  TSDHold.onDone = id => { hidden.add(id); if (data) render(); load(); };
+  TSDHold.ready().then(ok => { if (ok && data) render(); });
+}
 
 async function load(){
   try {
@@ -343,6 +350,7 @@ function card(o){
           ${o.stock_issue ? `<button class="foundbtn" data-id="${o.id}" data-no="${esc(o.no || '')}">Stock found</button>` : `<button class="stockbtn" data-id="${o.id}">Can't find stock</button>`}
           <button class="priobtn" data-id="${o.id}" data-no="${esc(o.no || '')}" data-on="${o.priority ? '0' : '1'}">${o.priority ? 'Unflag priority' : 'Flag as priority – due today'}</button>
           ${DC() ? `<button class="backbtn" data-id="${o.id}">Back to the release queue</button>` : ''}`}
+          ${window.TSDHold ? TSDHold.button(o, 'holdbtn') : ''}
           <button class="notebtn" data-id="${o.id}" data-kind="${COLL ? 'collection' : 'delivery'}">Print note</button>
           ${COLL ? '' : `<button class="notebtn lblbtn" data-id="${o.id}">Address label</button>`}
         </div>
@@ -645,6 +653,8 @@ function openShip(id, part){
         : j.label ? `${o.no} shipped (${bxs})${lb}` : `${o.no} picked, packed and shipped (${bxs}). Queued for Shiptheory.`, null);
       setTimeout(load, 3000); return;
     }
+    // 30 Nov: the office held or cancelled it while this screen was open. Nothing went to Cin7; take it off the list.
+    if (j.held) { closeModal(); hidden.add(id); render(); showToast(j.error, null); load(); return; }
     if (j.needs_carrier) {
       err.innerHTML = `<b>${esc(j.error || 'Pick a delivery method.')}</b><br>Nothing has been changed in Cin7. Choose the right one, then press Try again.<br>
         <select id="carsel" style="margin-top:8px;width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:16px;font-family:inherit"><option value="">Choose delivery method…</option>${(j.carriers || []).map(c => `<option>${esc(c)}</option>`).join('')}</select>
@@ -768,7 +778,7 @@ setTimeout(() => location.reload(), 6 * 3600e3);
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261126001';
+  const BUILD = '20261130001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
