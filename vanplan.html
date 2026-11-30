@@ -537,16 +537,22 @@ function bookModal(rid){
   $('bc').onclick = closeModal;
   $('bok').onclick = async () => {
     $('bok').disabled = true; $('bc').disabled = true;
-    const fulfil = $('bful').checked; let ok = 0; const bad = [], done = [];
+    const fulfil = $('bful').checked; let ok = 0; const bad = [], done = [], numbers = [];
     for (const [i, o] of n.os.entries()) {
       $('bprog').textContent = `Booking ${i + 1} of ${n.os.length}: ${o.no}…`;
-      try { await wh({ action: 'tp_push', id: o.id, date: day, fulfil }); ok++; done.push(o.id); }
+      try { const j = await wh({ action: 'tp_push', id: o.id, date: day, fulfil }); ok++; done.push(o.id); if (j.tp_number) numbers.push(j.tp_number); }
       catch(e){ bad.push(`${o.no}: ${e.message}`); }
     }
     // booked drops come off the plan (they're in Track-POD now); anything that failed stays on the run
     r.stops = r.stops.filter(id => !done.includes(id)); r.google = null;
     if (!r.stops.length) runs = runs.filter(x => x.id !== rid);
     commit();
+    // 30 Nov (Toby): group this run into one real Track-POD Route with the van/driver on it, so the drops aren't left loose
+    if (numbers.length) {
+      $('bprog').textContent = 'Grouping into a Track-POD route…';
+      try { await api({ action: 'book_route', date: day, run_key: rid, van: r.van, driver: r.driver, numbers }); }
+      catch(e){ bad.push(`Route grouping: ${e.message}`); }
+    }
     $('bprog').innerHTML = `${ok} booked.${bad.length ? '<br><span style="color:var(--bad)">' + bad.map(esc).join('<br>') + '</span>' : ''}`;
     if (!bad.length) { setTimeout(() => { closeModal(); load(); }, 900); toast(`Run booked: ${ok} drops in Track-POD for ${dshort(day)}`); }
     else { $('bc').disabled = false; $('bc').textContent = 'Close'; load(); }
