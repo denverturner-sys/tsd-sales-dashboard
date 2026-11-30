@@ -152,6 +152,10 @@ details.card.delivered > summary{opacity:.75}
 .tag.t-draft,.tag.t-add{color:var(--muted)!important;background:transparent!important}
 .r-act{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .r-act .btn{white-space:nowrap}
+/* 30 Nov: Hold order goes on the row only when it fits (Fulfil is the only other button there). Otherwise, and on
+   narrower screens, it's in the expanded options instead, so it never squashes the tags or the other buttons. */
+.card.rowhold .btns .holdalt{display:none}
+@media (max-width:1100px){ .r-act .holdq{display:none} .card.rowhold .btns .holdalt{display:block} }
 .r-act .btn.go,.r-act .btn.ship{background:var(--ink)!important;color:var(--bg)!important;border:1px solid transparent!important;border-radius:9px;padding:9px 14px;font-weight:600;box-shadow:var(--shadow);transition:transform .08s}
 .r-act .btn.go:hover,.r-act .btn.ship:hover{transform:translateY(-1px)}
 .chev{width:22px;height:22px;display:grid;place-items:center;color:var(--muted);transition:transform .15s;flex:0 0 22px}
@@ -308,13 +312,14 @@ function card(o){
   const prod = first ? `<span class="first">${(+first.qty).toLocaleString('en-GB')} × ${esc(first.name)}</span>${more > 0 ? `<span class="meta">+ ${more} more line${more === 1 ? '' : 's'}</span>` : ''}` : '';
   const allLines = l.map(x => `<li><span class="q">${(+x.qty).toLocaleString('en-GB')}×</span><span class="s">${esc(x.sku)}</span><span class="nm">${esc(x.name)}</span></li>`).join('');
   const place = [o.town, o.postcode].filter(Boolean).join(' · ') || addr;
-  return `<details class="card ${o.stage === 'to_book' ? 'tobook' : o.stage}" data-oid="${esc(o.id)}"${OPEN.has(String(o.id)) ? ' open' : ''}>
+  const canHold = o.stage !== 'delivered' && window.TSDHold && TSDHold.ok, rowHold = canHold && !prim;   // on the row only when there's no other main button
+  return `<details class="card ${o.stage === 'to_book' ? 'tobook' : o.stage}${rowHold ? ' rowhold' : ''}" data-oid="${esc(o.id)}"${OPEN.has(String(o.id)) ? ' open' : ''}>
     <summary>
       <div class="r-no"><span class="no">${esc(o.no || '')}</span><span class="meta">ordered ${dshort(o.order_date)}</span></div>
       <div class="r-cust"><div class="cust">${esc(o.customer)}</div>${place ? `<div class="meta">${esc(place)}</div>` : ''}</div>
       <div class="r-prod">${prod}</div>
       <div class="r-tags"><div class="tags">${tags}</div></div>
-      <div class="r-act">${o.stage !== 'delivered' && window.TSDHold ? TSDHold.button(o, 'btn holdq') : ''}${prim}<span class="chev">${CHEV}</span></div>
+      <div class="r-act">${rowHold ? TSDHold.button(o, 'btn holdq') : ''}${prim}<span class="chev">${CHEV}</span></div>
     </summary>
     <div class="r-x">
       <div>
@@ -334,7 +339,7 @@ function card(o){
         ${o.fulfil_error && o.ship !== 'SHIPPED' ? `<div class="issue"><b>Cin7 wouldn't ${esc(o.fulfil_error.step)}</b> · ${new Date(o.fulfil_error.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<br>“${esc(o.fulfil_error.message)}”</div>` : ''}
         ${o.van_outcome ? `<div class="issue"><b>Van run: ${esc(o.van_outcome)}</b>${o.ship === 'SHIPPED' ? ' · Cin7 shows the rest sent' : ' · the rest still needs sending. Rebook it in Track-POD or move it to courier.'}</div>` : ''}
         <div class="k2">Options</div>
-        <div class="btns">${btns}<button class="btn out notebtn" data-id="${o.id}" data-kind="delivery">Print note</button><button class="btn out notebtn lblbtn" data-id="${o.id}">Address label</button></div>
+        <div class="btns">${btns}${canHold ? TSDHold.button(o, 'btn out holdalt') : ''}<button class="btn out notebtn" data-id="${o.id}" data-kind="delivery">Print note</button><button class="btn out notebtn lblbtn" data-id="${o.id}">Address label</button></div>
       </div>
     </div>
   </details>`;
@@ -570,7 +575,7 @@ setTimeout(() => location.reload(), 6 * 3600e3);
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261130002';
+  const BUILD = '20261130003';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
