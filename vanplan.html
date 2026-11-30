@@ -59,6 +59,21 @@ input,select{background:var(--bg);border:1px solid var(--line);color:var(--ink);
 .pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #111;display:flex;align-items:center;justify-content:center}
 .pin span{transform:rotate(45deg);font-weight:700;font-size:11px;color:#111}
 details summary{cursor:pointer}
+/* 30 Nov: days strip, add by number, worth adding, order pop-out, run sheet */
+.days{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
+.dayt{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 12px;cursor:pointer;min-width:126px;text-align:left;color:var(--ink);font:inherit}
+.dayt:hover{border-color:var(--muted)}.dayt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dayt b{display:block;font-size:14px}.dayt span{font-size:12px;color:var(--muted)}
+.addbar input{flex:1;min-width:220px;max-width:420px}
+.lnk{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.lnk:hover{text-decoration-color:var(--accent)}
+.rec{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.rec .stop{grid-template-columns:minmax(0,1fr) auto}
+.stop select optgroup{color:var(--muted)}
+.dv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:14px}.dv .k{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+table.ln{width:100%;border-collapse:collapse;font-size:13px}table.ln td,table.ln th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}table.ln th{color:var(--muted);font-size:11px;text-transform:uppercase}
+#modal .box.wide{max-width:920px}
+#pv{width:100%;height:62vh;border:0;background:#fff;border-radius:8px}
+@media (max-width:600px){.dv{grid-template-columns:1fr}}
 @media (max-width:1000px){.grid{grid-template-columns:1fr}#map{position:relative;height:420px}.col{max-height:none}}
 </style>
 <script src="theme.js?v=20261126a"></script>
@@ -67,11 +82,13 @@ details summary{cursor:pointer}
 <div id="login"><div id="lerr"></div></div>
 <div class="wrap" id="app" style="display:none">
   <div class="bar" style="margin-top:0">
-    <div style="flex:1;min-width:260px"><h1>VAN PLANNING</h1><div class="sub">Plan the runs, check the money, then book them into Track-POD. Suggested runs are a starting point: move drops between runs to suit.</div></div>
+    <div style="flex:1;min-width:260px"><h1>VAN PLANNING</h1><div class="sub">Plan the runs, check the money, then book them into Track-POD. Plans are saved in the system, so everyone planning sees the same thing. Suggested runs are a starting point: move drops between runs and days to suit.</div></div>
     <label class="sub">Run day <input type="date" id="day"></label>
     <button class="btn y" id="suggest">Suggest runs</button>
     <button class="btn" id="reload">Refresh</button>
   </div>
+  <div class="days" id="days"></div>
+  <div class="bar addbar"><input id="addno" placeholder="Add an order by number, e.g. SO-12345" autocomplete="off" aria-label="Order number"><button class="btn" id="addbtn">Add</button></div>
   <div class="bar" id="chips"></div>
   <div class="grid">
     <div class="col" id="left"><div class="empty">Loading…</div></div>
@@ -83,12 +100,14 @@ details summary{cursor:pointer}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="auth.js?v=20261118182011"></script>
 <script src="activity.js?v=20261118182011"></script>
+<script src="hold.js?v=20261130a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/vanplan';
 const WH = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/warehouse';
 const mem = {};
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
 let token = store.get('tsd_me_token');
+if (window.TSDHold) TSDHold.setToken(() => token);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const N = v => Number(v) || 0;
@@ -96,6 +115,7 @@ const gbp = v => (N(v) < 0 ? '−£' : '£') + Math.round(Math.abs(N(v))).toLoca
 const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3500); };
 const dshort = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'}) : '';
 const COLORS = ['#EED107', '#7DDB98', '#8AB4FF', '#FF9F6B', '#D69BFF', '#5FD3D3'];
+const RL = i => String.fromCharCode(65 + i);   // Run A, B, C…
 
 // ---- assumptions (shown on screen) ----
 const MPH = 32, STOP_MIN = 15, ROAD = 1.25, DAY_MIN = 600;   // average speed incl. A-roads/motorway, minutes per drop, straight line -> road, a full working day
@@ -104,7 +124,9 @@ const CONGESTION = /^(EC\d|WC\d|E1W?|N1|NW1|SE1|SE11|SW1[A-Z]?|SW3|SW5|SW7|SW10|
 const courierCost = w => w <= 0 ? 12 : w <= 30 ? 12 : w <= 100 ? 12 * Math.ceil(w / 25) : 55;
 const SITE_WORDS = /(no hgv|no lorr|access|restrict|before \d|after \d|by \d|call|phone|ring|tail ?lift|forklift|narrow|parking|gate|site closes|timed|booking|booked slot)/i;
 
-let D = null, day = null, runs = [], map, layer;
+// 30 Nov: plans are saved in the system (D.plans), so the office and Toby see the same runs on every day.
+// runs = the day on screen: [{id, van, driver, google, stops:[sale ids in drop order]}]
+let D = null, day = null, runs = [], map, layer, saveT = null, saving = 0;
 
 async function api(body){
   const r = await fetch(API, body ? {method:'POST', headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'}, body: JSON.stringify(body)} : {headers:{Authorization:'Bearer ' + token}, cache:'no-store'});
@@ -113,26 +135,105 @@ async function api(body){
   if (!r.ok || j.error && j.ok !== false) throw new Error(j.error || 'Something went wrong');
   return j;
 }
+// the warehouse function: putting an order on / off the van, booking into Track-POD
+async function wh(body){
+  const r = await fetch(WH, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false || j.error) throw new Error(j.error || "Couldn't do that (" + r.status + ')');
+  return j;
+}
 function showLogin(msg){ $('app').style.display = 'none'; $('login').style.display = 'flex'; if (msg) $('lerr').textContent = msg; }
-function start(){ $('login').style.display = 'none'; $('app').style.display = 'block'; initMap(); load(); }
+function start(){ $('login').style.display = 'none'; $('app').style.display = 'block'; if (window.TSDHold) TSDHold.ready(); initMap(); load(); }
 
-function nextWorkingDay(){ const d = new Date(); do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); return d.toLocaleDateString('en-CA'); }
-function save(){ store.set('vp_runs_' + day, JSON.stringify(runs.map(r => ({ ...r, google: r.google ? { ...r.google, line: null } : null })))); }
-function restore(){ try { const r = JSON.parse(store.get('vp_runs_' + day) || '[]'); const ids = new Set((D.orders || []).map(o => o.id)); runs = r.map(x => ({ ...x, stops: x.stops.filter(id => ids.has(id)), google: null })); } catch(e){ runs = []; } }
+const isWD = d => d.getDay() !== 0 && d.getDay() !== 6;
+function nextWorkingDay(){ const d = new Date(); do { d.setDate(d.getDate() + 1); } while (!isWD(d)); return d.toLocaleDateString('en-CA'); }
+// today (if it's a working day) and the working days after it
+function workingDays(n){ const out = [], d = new Date(); d.setHours(12, 0, 0, 0); while (out.length < n) { if (isWD(d)) out.push(d.toLocaleDateString('en-CA')); d.setDate(d.getDate() + 1); } return out; }
+
+// ---- plans ----
+const byId = id => (D.orders || []).find(o => o.id === id);
+const planOf = id => (D.plans.stops || []).find(s => s.sale_id === id);
+const dayOf = id => { const s = planOf(id); return s ? s.plan_date : null; };
+function buildRuns(){
+  const live = new Set((D.orders || []).map(o => o.id));
+  runs = (D.plans.runs || []).filter(r => r.plan_date === day).sort((a, b) => a.sort - b.sort).map(r => ({
+    id: r.run_key, van: r.van, driver: r.driver || '', google: r.google || null,
+    stops: (D.plans.stops || []).filter(s => s.plan_date === day && s.run_key === r.run_key && live.has(s.sale_id)).sort((a, b) => a.seq - b.seq).map(s => s.sale_id) }));
+}
+// orders planned for this day but not on one of its runs yet
+function loose(){ const onRun = new Set(runs.flatMap(r => r.stops)); return (D.plans.stops || []).filter(s => s.plan_date === day && !onRun.has(s.sale_id) && byId(s.sale_id)).sort((a, b) => a.seq - b.seq).map(s => s.sale_id); }
+// write the day on screen back into D.plans, redraw, and save it (shortly, so quick changes go as one)
+function commit(looseIds){
+  const L = (looseIds || loose()).filter((id, i, a) => a.indexOf(id) === i);
+  D.plans.runs = (D.plans.runs || []).filter(r => r.plan_date !== day).concat(runs.map((r, i) => ({ plan_date: day, run_key: r.id, van: r.van, driver: r.driver, google: r.google, sort: i })));
+  const mine = new Set(), add = [];
+  runs.forEach(r => r.stops.forEach((id, i) => { if (!mine.has(id)) { mine.add(id); add.push({ sale_id: id, plan_date: day, run_key: r.id, seq: i }); } }));
+  L.forEach((id, i) => { if (!mine.has(id)) { mine.add(id); add.push({ sale_id: id, plan_date: day, run_key: null, seq: i }); } });
+  D.plans.stops = (D.plans.stops || []).filter(s => s.plan_date !== day && !mine.has(s.sale_id)).concat(add);
+  render(); queueSave();
+}
+function queueSave(){
+  clearTimeout(saveT);
+  const payload = { action: 'save_day', date: day, runs: runs.map(r => ({ key: r.id, van: r.van, driver: r.driver, google: r.google, stops: r.stops })), loose: loose() };
+  saving++;
+  saveT = setTimeout(() => api(payload).catch(e => toast("Couldn't save the plan: " + e.message)).finally(() => { saving--; }), 350);
+}
+// plan an order for another day (or none). It comes off this day's runs.
+async function moveToDay(id, date){
+  const L = loose().filter(x => x !== id);
+  runs.forEach(r => { if (r.stops.includes(id)) { r.stops = r.stops.filter(x => x !== id); r.google = null; } });
+  commit(L);
+  D.plans.stops = (D.plans.stops || []).filter(s => s.sale_id !== id);
+  if (date) D.plans.stops.push({ sale_id: id, plan_date: date, run_key: null, seq: 999 });
+  render();
+  try { await api({ action: 'assign', id, date: date || null }); } catch(e){ toast("Couldn't move it: " + e.message); }
+}
+// put an order on this day: on a run if one's given, otherwise "not on a run yet"
+function addToDay(id, runId){
+  const L = loose().filter(x => x !== id);
+  runs.forEach(r => { r.stops = r.stops.filter(x => x !== id); });
+  const r = runs.find(x => x.id === runId);
+  if (r) { r.stops = nnOrder([...r.stops, id]); r.google = null; } else L.push(id);
+  commit(L);
+}
+// runs planned before 30 Nov were kept in this browser only: move them into the system once, then forget them
+function importLocal(){
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i); if (!k || !k.startsWith('vp_runs_')) continue;
+      const date = k.slice(8);
+      if (date < D.today || (D.plans.runs || []).some(r => r.plan_date === date)) { localStorage.removeItem(k); continue; }
+      const old = JSON.parse(localStorage.getItem(k) || '[]').map(x => ({ key: x.id, van: x.van, driver: x.driver, google: null, stops: (x.stops || []).filter(id => byId(id)) })).filter(x => x.stops.length);
+      if (old.length) {
+        api({ action: 'save_day', date, runs: old, loose: [] }).catch(() => {});
+        old.forEach((r, ri) => { D.plans.runs.push({ plan_date: date, run_key: r.key, van: r.van, driver: r.driver, google: null, sort: ri }); r.stops.forEach((id, si) => { D.plans.stops = D.plans.stops.filter(s => s.sale_id !== id); D.plans.stops.push({ sale_id: id, plan_date: date, run_key: r.key, seq: si }); }); });
+      }
+      localStorage.removeItem(k);
+    }
+  } catch(e){}
+}
 
 async function load(){
   try {
     D = await api();
+    D.plans = D.plans || { runs: [], stops: [] };
+    D.settings = D.settings || { min_value: 500, min_kg: 150, max_miles: 10 };
     if (!day) { day = nextWorkingDay(); $('day').value = day; }
-    restore(); render();
+    importLocal(); buildRuns(); render();
   } catch(e){ $('left').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
+// pick up anyone else's changes every minute, unless you're in the middle of something
+setInterval(() => {
+  const a = document.activeElement;
+  if (!token || !D || saving || $('modal').style.display === 'flex' || (a && /SELECT|INPUT|TEXTAREA/.test(a.tagName))) return;
+  load();
+}, 60000);
 
 // ---- maths ----
 const R = 3958.8, rad = x => x * Math.PI / 180;
 function hav(a, b){ const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng/2)**2; return 2 * R * Math.asin(Math.sqrt(h)); }
-const byId = id => (D.orders || []).find(o => o.id === id);
 const located = o => o && o.lat != null && o.lng != null;
+const overdue = o => o && o.ship_by && o.ship_by < day;
 function nnOrder(ids){   // nearest-neighbour tour from the depot
   const left = ids.map(byId).filter(located), out = []; let cur = D.depot;
   while (left.length) { let bi = 0, bd = 1e9; left.forEach((o, i) => { const d = hav(cur, o); if (d < bd) { bd = d; bi = i; } }); cur = left.splice(bi, 1)[0]; out.push(cur.id); }
@@ -168,10 +269,15 @@ function detour(r, id){
   const pounds = extra * (N(C.fuel_per_mile) || 0.3) + (extra / MPH * 60 + STOP_MIN) / 60 * ((N(C.driver_default) || 153) / 10);
   return { miles: extra, pounds };
 }
+const fits = r => { const n = runNumbers(r); return n.kg <= n.cap && n.minutes <= DAY_MIN; };
+
+// orders that can go on this day: not planned for another day
+const forThisDay = o => { const d = dayOf(o.id); return !d || d === day; };
 
 // ---- suggestion: sweep round Bromham by direction, fill each van to weight / time, nearest-neighbour order ----
 function suggest(){
-  const pool = (D.orders || []).filter(o => located(o) && !(o.backorder && o.stock_in !== 'all'));
+  const before = loose();
+  const pool = (D.orders || []).filter(o => forThisDay(o) && located(o) && !(o.backorder && o.stock_in !== 'all'));
   const ang = o => Math.atan2(o.lat - D.depot.lat, (o.lng - D.depot.lng) * Math.cos(rad(D.depot.lat)));
   pool.sort((a, b) => ang(a) - ang(b));
   // start the sweep at the biggest gap between drops, so one area isn't split across two runs
@@ -191,14 +297,111 @@ function suggest(){
       cur = { id: 'r' + Date.now() + out.length, van: v.reg, driver: (drivers[out.length] || drivers[0] || {}).name || '', stops: [o.id], google: null }; out.push(cur);
     } else cur.stops = trial.stops;
   }
-  runs = out; save(); render();
-  toast(out.length ? `${out.length} run${out.length === 1 ? '' : 's'} suggested. Check them, then get the Google route.` : 'Nothing to plan for that day');
+  // overdue drops first: anything past its needed-by date that didn't make it goes on the run with room that it adds the fewest miles to
+  const placed = () => new Set(out.flatMap(r => r.stops));
+  const missedLate = pool.filter(o => overdue(o) && !placed().has(o.id));
+  let stillLate = 0;
+  for (const o of missedLate) {
+    let best = null;
+    for (const r of out) {
+      const trial = { ...r, stops: nnOrder([...r.stops, o.id]) };
+      if (!fits(trial)) continue;
+      const extra = tourMiles(trial.stops) - tourMiles(r.stops);
+      if (!best || extra < best.extra) best = { r, trial, extra };
+    }
+    if (best) best.r.stops = best.trial.stops; else stillLate++;
+  }
+  runs = out;
+  const on = placed();
+  commit(before.filter(id => !on.has(id)));
+  toast(out.length ? `${out.length} run${out.length === 1 ? '' : 's'} suggested.${stillLate ? ` ${stillLate} overdue drop${stillLate === 1 ? '' : 's'} didn't fit: see the top of "Not on a run".` : ''} Check them, then get the Google route.` : 'Nothing to plan for that day');
+}
+
+// ---- recommended (Toby): courier orders over the value/weight thresholds, close to a drop already planned that day ----
+function dayPoints(){
+  const pts = [];
+  runs.forEach((r, ri) => r.stops.map(byId).filter(located).forEach(o => pts.push({ lat: o.lat, lng: o.lng, no: o.no, run: ri })));
+  loose().map(byId).filter(located).forEach(o => pts.push({ lat: o.lat, lng: o.lng, no: o.no }));
+  (D.booked || []).filter(b => b.tp_date === day && b.lat != null).forEach(b => pts.push({ lat: b.lat, lng: b.lng, no: b.no, booked: true }));
+  return pts;
+}
+function recs(){
+  const S = D.settings, pts = dayPoints();
+  if (!pts.length) return null;
+  return (D.candidates || []).filter(c => located(c) && (N(c.value) >= S.min_value || N(c.weight) >= S.min_kg)).map(c => {
+    let near = null;
+    pts.forEach(p => { const d = hav(c, p) * ROAD; if (!near || d < near.d) near = { ...p, d }; });
+    return { ...c, near };
+  }).filter(c => c.near && c.near.d <= S.max_miles).sort((a, b) => N(b.value) - N(a.value));
+}
+const candById = id => (D.candidates || []).find(c => c.id === id);
+function recRow(c){
+  const why = [N(c.value) >= D.settings.min_value ? `<b>${gbp(c.value)}</b>` : gbp(c.value), N(c.weight) >= D.settings.min_kg ? `<b>${Math.round(N(c.weight))} kg</b>` : (N(c.weight) ? Math.round(N(c.weight)) + ' kg' : '? kg')];
+  const where = c.near.run != null ? `Run ${RL(c.near.run)}` : c.near.booked ? `${esc(c.near.no)} (booked)` : esc(c.near.no);
+  return `<div class="stop" style="--c:#888">
+    <div><div><span class="t lnk" data-pop="${c.id}">${esc(c.no)}</span> ${esc(c.customer)}</div>
+      <div class="m">${esc([c.town, c.postcode].filter(Boolean).join(' · '))} · ${why.join(' · ')} · ${Math.round(c.near.d)} mi from ${where} · courier ≈ ${gbp(courierCost(N(c.weight)))}</div>
+      ${overdue(c) ? `<span class="flag f-bad">Needed by ${dshort(c.ship_by)}</span>` : ''}${c.notes ? `<div class="note">“${esc(c.notes)}”</div>` : ''}</div>
+    <button class="btn" data-rec="${c.id}" data-run="${c.near.run != null ? runs[c.near.run].id : ''}">Add</button>
+  </div>`;
+}
+// a courier order (or collection) going on the van: always ask first
+function confirmToVan(o, runId){
+  const runTxt = runId ? ` and adds it to Run ${RL(runs.findIndex(r => r.id === runId))}` : '';
+  modal(`<h3>Put ${esc(o.no)} on the van?</h3>
+    <div class="sub" style="color:var(--ink);line-height:1.5">${esc(o.customer || '')}${o.postcode ? ' · ' + esc(o.postcode) : ''}. It's ${o.state === 'collection' ? 'a <b>collection</b>' : 'going by <b>courier</b>'} at the moment. This moves it onto the van list, so it comes off ${o.state === 'collection' ? 'Collections' : 'Pick &amp; Dispatch'}, plans it for ${dshort(day)}${runTxt}.</div>
+    <div id="cverr" class="sub" style="color:var(--bad)"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="cvno">Cancel</button><button class="btn y" id="cvyes">Put it on the van</button></div>`);
+  $('cvno').onclick = closeModal;
+  $('cvyes').onclick = async () => {
+    $('cvyes').disabled = true; $('cvyes').textContent = 'Moving…';
+    try {
+      await wh({ action: 'van', id: o.id, on: true });
+      // plan it straight away (kept even before the van list refreshes), then reload so it shows with all its details
+      await api({ action: 'assign', id: o.id, date: day });
+      const keepRun = runId;
+      closeModal(); toast(`${o.no} is on the van for ${dshort(day)}`);
+      await load();
+      if (keepRun && byId(o.id)) addToDay(o.id, keepRun);
+      else if (!byId(o.id)) toast(`${o.no} is on the van list. It'll show here within a minute.`);
+    } catch(e){ $('cverr').textContent = e.message; $('cvyes').disabled = false; $('cvyes').textContent = 'Put it on the van'; }
+  };
+}
+
+// ---- add by order number ----
+async function addByNumber(){
+  const v = $('addno').value.trim(); if (!v) { $('addno').focus(); return; }
+  const btn = $('addbtn'); btn.disabled = true;
+  try {
+    const j = await api({ action: 'lookup', number: v });
+    if (!j.ok) return toast(j.error || "Couldn't find it");
+    const NO = {
+      done: `${j.no} is already ${String(j.status || 'complete').toLowerCase()}, so there's nothing to deliver.`,
+      shipped: `${j.no} has already been sent in Cin7.`,
+      held: `${j.no} is on hold. It needs releasing on Held orders first.`,
+      cancelled: `${j.no} has been cancelled in the system.`,
+      site: `${j.no} is a ${j.location || 'Wootton Bassett'} order, not Bromham.`,
+      booked: `${j.no} is already booked into Track-POD${j.tp_date ? ' for ' + dshort(j.tp_date) : ''}. To change its day, do it in Track-POD.`,
+    }[j.state];
+    if (NO) { modal(`<h3>${esc(j.no)}</h3><div class="sub" style="color:var(--ink);line-height:1.5">${esc(NO)}</div><div style="display:flex;justify-content:flex-end"><button class="btn" id="nok">OK</button></div>`); $('nok').onclick = closeModal; return; }
+    if (j.state === 'tobook') {
+      const was = dayOf(j.id), onRun = runs.findIndex(r => r.stops.includes(j.id));
+      if (onRun >= 0) { $('addno').value = ''; toast(`${j.no} is already on Run ${RL(onRun)} for ${dshort(day)}`); return; }
+      if (was === day) { $('addno').value = ''; toast(`${j.no} is already planned for ${dshort(day)}`); return; }
+      addToDay(j.id); $('addno').value = '';
+      toast(was && was !== day ? `${j.no} moved from ${dshort(was)} to ${dshort(day)}` : `${j.no} added to ${dshort(day)}`);
+      return;
+    }
+    $('addno').value = '';
+    confirmToVan(j, null);
+  } catch(e){ toast(e.message); }
+  finally { btn.disabled = false; }
 }
 
 // ---- render ----
 function flags(o, r){
   const f = [];
-  if (o.ship_by && o.ship_by < day) f.push(`<span class="flag f-bad">Needed by ${dshort(o.ship_by)}</span>`);
+  if (overdue(o)) f.push(`<span class="flag f-bad">Needed by ${dshort(o.ship_by)}</span>`);
   if (o.backorder && o.stock_in !== 'all') f.push('<span class="flag f-bad">Stock not all in</span>');
   if (!located(o)) f.push('<span class="flag f-bad">No location: check postcode</span>');
   if (!N(o.weight)) f.push('<span class="flag f-warn">No weight in Cin7</span>');
@@ -210,34 +413,55 @@ function flags(o, r){
   }
   return f.join('');
 }
-function runOptions(sel){ return runs.map((r, i) => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>Run ${String.fromCharCode(65 + i)}</option>`).join('') + `<option value="" ${!sel ? 'selected' : ''}>Not on a run</option><option value="__new">+ New run</option>`; }
+function moveOptions(id, r){
+  const other = workingDays(8).filter(d => d !== day);
+  return runs.map((x, i) => `<option value="${x.id}" ${r && x.id === r.id ? 'selected' : ''}>Run ${RL(i)}</option>`).join('')
+    + `<option value="" ${!r ? 'selected' : ''}>Not on a run</option><option value="__new">+ New run</option>`
+    + `<optgroup label="Move to another day">${other.map(d => `<option value="day:${d}">${dshort(d)}</option>`).join('')}${dayOf(id) ? '<option value="day:">No day yet</option>' : ''}</optgroup>`;
+}
 function stopRow(o, r, i){
+  const planned = !r && dayOf(o.id) === day;
   return `<div class="stop" style="--c:${r ? COLORS[runs.indexOf(r) % COLORS.length] : '#888'}">
     <span class="i">${r ? i + 1 : '·'}</span>
-    <div><div><span class="t">${esc(o.no)}</span> ${esc(o.customer)}</div>
+    <div><div><span class="t lnk" data-pop="${o.id}">${esc(o.no)}</span> ${esc(o.customer)}</div>
       <div class="m">${esc([o.town, o.postcode].filter(Boolean).join(' · '))} · ${N(o.weight) ? Math.round(N(o.weight)) + ' kg' : '? kg'} · ${N(o.delivery) ? 'delivery ' + gbp(o.delivery) : 'free delivery'}${r && r.google && r.google.legs && r.google.legs[i] ? ' · ' + r.google.legs[i].miles + ' mi, ' + r.google.legs[i].minutes + ' min' : ''}</div>
-      ${flags(o, r)}${o.notes ? `<div class="note">“${esc(o.notes)}”</div>` : ''}</div>
-    <select data-move="${o.id}">${runOptions(r ? r.id : '')}</select>
+      ${planned ? `<span class="flag f-ok">Planned for ${dshort(day)}</span>` : ''}${flags(o, r)}${o.notes ? `<div class="note">“${esc(o.notes)}”</div>` : ''}</div>
+    <select data-move="${o.id}" aria-label="Move ${esc(o.no)}">${moveOptions(o.id, r)}</select>
   </div>`;
+}
+function dayStrip(){
+  const days = workingDays(6); if (!days.includes(day)) days.push(day);
+  return days.map(d => {
+    const ids = (D.plans.stops || []).filter(s => s.plan_date === d && byId(s.sale_id)).map(s => s.sale_id);
+    const kg = ids.reduce((a, id) => a + N(byId(id).weight), 0);
+    const bk = (D.booked || []).filter(b => b.tp_date === d).length;
+    return `<button class="dayt ${d === day ? 'on' : ''}" data-day="${d}"><b>${d === D.today ? 'Today' : dshort(d)}</b><span>${ids.length ? ids.length + ' planned · ' + Math.round(kg) + ' kg' : 'Nothing planned'}${bk ? ' · ' + bk + ' booked' : ''}</span></button>`;
+  }).join('');
 }
 function render(){
   if (!D) return;
   const onRun = new Set(runs.flatMap(r => r.stops));
-  const pool = (D.orders || []).filter(o => !onRun.has(o.id));
+  const L = loose();
+  const unplanned = (D.orders || []).filter(o => !onRun.has(o.id) && !dayOf(o.id));
+  const sortLate = (a, b) => (overdue(b) ? 1 : 0) - (overdue(a) ? 1 : 0) || String(a.ship_by || '9').localeCompare(String(b.ship_by || '9'));
+  const pool = L.map(byId).filter(Boolean).sort(sortLate).concat(unplanned.sort(sortLate));
+  const otherDays = (D.orders || []).filter(o => { const d = dayOf(o.id); return d && d !== day; }).length;
   const bookedDay = (D.booked || []).filter(b => b.tp_date === day);
-  const C = costs();
+  const C = costs(), rec = recs();
+  $('days').innerHTML = dayStrip();
   $('chips').innerHTML = `<span class="chip">To book <b>${(D.orders || []).length}</b></span>
     <span class="chip">Already booked ${dshort(day)} <b>${bookedDay.length}</b>${bookedDay.length ? ' · ' + Math.round(bookedDay.reduce((a, b) => a + b.weight, 0)) + ' kg' : ''}</span>
     <span class="chip">Google routes today <b>${D.google.used}/${D.google.cap}</b></span>
     <span class="chip" title="${esc(C.basis || '')}">Costs: driver ${gbp(C.driver_default)}/day · fuel £${N(C.fuel_per_mile).toFixed(2)}/mi · London +${gbp((C.extras || {}).LDN)} (Van profit settings)</span>`;
+  $('addbtn').textContent = `Add to ${dshort(day)}`;
   $('left').innerHTML = `
     ${runs.length ? '' : `<div class="booked">No runs planned for ${dshort(day)} yet. Press <b>Suggest runs</b>, or put drops on a run with the dropdowns below.</div>`}
     ${runs.map((r, ri) => {
       const n = runNumbers(r), c = COLORS[ri % COLORS.length];
       return `<div class="run" style="--c:${c}">
-        <div class="hd"><h2>Run ${String.fromCharCode(65 + ri)}</h2>
-          <select data-van="${r.id}">${(D.vans || []).map(v => `<option value="${esc(v.reg)}" ${v.reg === r.van ? 'selected' : ''}>${esc(v.reg)} · ${esc(v.name)}</option>`).join('')}</select>
-          <select data-driver="${r.id}"><option value="">Driver…</option>${(D.drivers || []).map(d => `<option ${d.name === r.driver ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+        <div class="hd"><h2>Run ${RL(ri)}</h2>
+          <select data-van="${r.id}" aria-label="Van">${(D.vans || []).map(v => `<option value="${esc(v.reg)}" ${v.reg === r.van ? 'selected' : ''}>${esc(v.reg)} · ${esc(v.name)}</option>`).join('')}</select>
+          <select data-driver="${r.id}" aria-label="Driver"><option value="">Driver…</option>${(D.drivers || []).map(d => `<option ${d.name === r.driver ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
         <div class="nums">
           <div class="num ${n.kg > n.cap ? 'bad' : ''}"><div class="k">Weight</div><div class="v">${Math.round(n.kg).toLocaleString('en-GB')}<span style="font-size:14px"> / ${n.cap} kg</span></div></div>
           <div class="num"><div class="k">${n.est ? 'Miles (est)' : 'Miles'}</div><div class="v">${Math.round(n.miles)}</div></div>
@@ -248,31 +472,43 @@ function render(){
         <div class="stops">${n.os.map((o, i) => stopRow(o, r, i)).join('') || '<div class="empty">No drops on this run.</div>'}</div>
         <div class="bar" style="margin-bottom:0">
           <button class="btn" data-g="${r.id}" ${r.stops.length ? '' : 'disabled'}>${r.google ? 'Re-check' : 'Get'} Google route</button>
+          <button class="btn" data-sheet="${r.id}" ${r.stops.length ? '' : 'disabled'}>Run sheet</button>
           <button class="btn g" data-book="${r.id}" ${r.stops.length ? '' : 'disabled'}>Book run in Track-POD for ${dshort(day)}</button>
-          <button class="btn" data-del="${r.id}" title="Remove this run (the drops go back to the list)">✕</button>
+          <button class="btn" data-del="${r.id}" title="Remove this run (the drops stay planned for this day, not on a run)" aria-label="Remove Run ${RL(ri)}">✕</button>
         </div>
       </div>`; }).join('')}
-    <div class="pool"><h2>Not on a run <span class="sub">(${pool.length})</span></h2>
+    <div class="pool"><h2>Not on a run <span class="sub">(${pool.length})${otherDays ? ` · ${otherDays} planned for other days` : ''}</span></h2>
       <div class="stops">${pool.map(o => stopRow(o, null, 0)).join('') || '<div class="empty">Everything is on a run.</div>'}</div></div>
-    ${bookedDay.length ? `<details class="booked"><summary>Already in Track-POD for ${dshort(day)} (${bookedDay.length}) · shown grey on the map</summary>${bookedDay.map(b => `<div>${esc(b.no)} ${esc(b.customer)} · ${esc(b.postcode)} · ${Math.round(b.weight)} kg${b.route ? ' · route ' + esc(b.route) : ''}${b.driver ? ' · ' + esc(b.driver) : ''}</div>`).join('')}</details>` : ''}
+    <div class="rec"><div class="hd" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Worth adding <span class="sub">courier orders near ${dshort(day)}'s drops</span></h2><button class="btn" id="vpset" style="padding:4px 10px;font-size:13px">Settings</button></div>
+      <div class="sub" style="margin:4px 0 6px">Over ${gbp(D.settings.min_value)} or over ${D.settings.min_kg} kg, within ${D.settings.max_miles} miles of a drop already planned or booked that day.</div>
+      <div class="stops">${rec === null ? '<div class="empty">Plan or book some drops for this day first, then orders near them show here.</div>' : rec.length ? rec.map(recRow).join('') : '<div class="empty">Nothing near this day\'s drops right now.</div>'}</div></div>
+    ${bookedDay.length ? `<details class="booked"><summary>Already in Track-POD for ${dshort(day)} (${bookedDay.length}) · shown grey on the map</summary>${bookedDay.map(b => `<div><span class="lnk" data-pop="${b.id}">${esc(b.no)}</span> ${esc(b.customer)} · ${esc(b.postcode)} · ${Math.round(b.weight)} kg${b.route ? ' · route ' + esc(b.route) : ''}${b.driver ? ' · ' + esc(b.driver) : ''}</div>`).join('')}</details>` : ''}
     <div class="sub">Assumptions: ${MPH} mph average, ${STOP_MIN} min per drop, straight line × ${ROAD} for road miles until Google is asked, a full day is ${DAY_MIN / 60} hours (over ${Math.round(DAY_MIN * 0.55 / 60)}h counts a full driver day, under is half). Courier comparison is rough (£12 a parcel, £55 a pallet).</div>`;
   wire(); drawMap();
 }
+function onMove(s){
+  const id = s.dataset.move; let to = s.value;
+  if (to.startsWith('day:')) { const d = to.slice(4); moveToDay(id, d || null); closeModal(); toast(d ? `Moved to ${dshort(d)}` : 'Not planned for any day now'); return; }
+  const L = loose().filter(x => x !== id);
+  runs.forEach(r => { if (r.stops.includes(id)) { r.stops = r.stops.filter(x => x !== id); r.google = null; } });
+  if (to === '__new') { const v = (D.vans || [])[runs.length % Math.max(1, (D.vans || []).length)] || {}; const nr = { id: 'r' + Date.now(), van: v.reg, driver: '', stops: [], google: null }; runs.push(nr); to = nr.id; }
+  const r = runs.find(x => x.id === to);
+  if (r) { r.stops = nnOrder([...r.stops, id]); r.google = null; } else if (dayOf(id) === day || to === '') L.push(id);
+  closeModal(); commit(L);
+}
 function wire(){
-  document.querySelectorAll('[data-move]').forEach(s => s.onchange = () => {
-    const id = s.dataset.move; let to = s.value;
-    runs.forEach(r => { r.stops = r.stops.filter(x => x !== id); });
-    if (to === '__new') { const v = (D.vans || [])[runs.length % Math.max(1, (D.vans || []).length)] || {}; const nr = { id: 'r' + Date.now(), van: v.reg, driver: '', stops: [], google: null }; runs.push(nr); to = nr.id; }
-    const r = runs.find(x => x.id === to); if (r) { r.stops = nnOrder([...r.stops, id]); r.google = null; }
-    runs.forEach(x => { if (x.id !== to && x.google) x.google = null; });
-    save(); render();
-  });
-  document.querySelectorAll('[data-van]').forEach(s => s.onchange = () => { const r = runs.find(x => x.id === s.dataset.van); r.van = s.value; save(); render(); });
-  document.querySelectorAll('[data-driver]').forEach(s => s.onchange = () => { const r = runs.find(x => x.id === s.dataset.driver); r.driver = s.value; save(); render(); });
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { runs = runs.filter(x => x.id !== b.dataset.del); save(); render(); });
+  document.querySelectorAll('#left [data-move]').forEach(s => s.onchange = () => onMove(s));
+  document.querySelectorAll('[data-van]').forEach(s => s.onchange = () => { const r = runs.find(x => x.id === s.dataset.van); r.van = s.value; commit(); });
+  document.querySelectorAll('[data-driver]').forEach(s => s.onchange = () => { const r = runs.find(x => x.id === s.dataset.driver); r.driver = s.value; commit(); });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const r = runs.find(x => x.id === b.dataset.del); const L = loose().concat(r ? r.stops : []); runs = runs.filter(x => x.id !== b.dataset.del); commit(L); });
   document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => google(b.dataset.g, b));
   document.querySelectorAll('[data-book]').forEach(b => b.onclick = () => bookModal(b.dataset.book));
+  document.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => runSheet(b.dataset.sheet));
+  document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => setDay(b.dataset.day));
+  document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { const c = candById(b.dataset.rec); if (c) confirmToVan({ ...c, state: 'courier' }, b.dataset.run || null); });
+  const st = $('vpset'); if (st) st.onclick = settingsModal;
 }
+function setDay(d){ if (!d) return; day = d; $('day').value = d; drawMap.fitted = false; buildRuns(); render(); }
 async function google(rid, btn){
   const r = runs.find(x => x.id === rid); if (!r) return;
   const stops = r.stops.map(byId).filter(located).map(o => ({ id: o.id, lat: o.lat, lng: o.lng }));
@@ -282,16 +518,16 @@ async function google(rid, btn){
     if (!j.ok) { toast(j.error || 'Google said no'); btn.disabled = false; return render(); }
     r.stops = j.order.concat(r.stops.filter(id => !j.order.includes(id)));
     r.google = { miles: j.miles, minutes: j.minutes, legs: j.legs, line: j.line };
-    D.google.used++; save(); render();
+    D.google.used++; commit();
   } catch(e){ toast(e.message); btn.disabled = false; }
 }
-function modal(h){ $('mbox').innerHTML = h; $('modal').style.display = 'flex'; }
+function modal(h, wide){ $('mbox').innerHTML = h; $('mbox').className = 'box' + (wide ? ' wide' : ''); $('modal').style.display = 'flex'; }
 function closeModal(){ $('modal').style.display = 'none'; }
 $('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 function bookModal(rid){
   const r = runs.find(x => x.id === rid), ri = runs.indexOf(r), n = runNumbers(r);
   const warn = [n.kg > n.cap ? `Over the van's ${n.cap} kg.` : '', n.minutes > DAY_MIN ? 'Longer than a working day.' : '', n.os.some(o => o.backorder && o.stock_in !== 'all') ? 'Some stock isn’t all in yet (only what’s in goes on the van).' : ''].filter(Boolean).join(' ');
-  modal(`<h3>Book Run ${String.fromCharCode(65 + ri)} for ${dshort(day)}</h3>
+  modal(`<h3>Book Run ${RL(ri)} for ${dshort(day)}</h3>
     <div class="sub">${n.os.length} drops · ${Math.round(n.kg)} kg · ${esc(r.van || '')}${r.driver ? ' · ' + esc(r.driver) : ''}. Each order goes into Track-POD for ${dshort(day)} in this order, ready to route. The warehouse then sees it on their van screen to pick and load.</div>
     ${warn ? `<div style="color:var(--bad)">${esc(warn)}</div>` : ''}
     <ol style="margin:0;padding-left:20px">${n.os.map(o => `<li>${esc(o.no)} ${esc(o.customer)} · ${esc(o.postcode || '')}</li>`).join('')}</ol>
@@ -301,18 +537,116 @@ function bookModal(rid){
   $('bc').onclick = closeModal;
   $('bok').onclick = async () => {
     $('bok').disabled = true; $('bc').disabled = true;
-    const fulfil = $('bful').checked; let ok = 0; const bad = [];
+    const fulfil = $('bful').checked; let ok = 0; const bad = [], done = [];
     for (const [i, o] of n.os.entries()) {
       $('bprog').textContent = `Booking ${i + 1} of ${n.os.length}: ${o.no}…`;
-      try {
-        const res = await fetch(WH, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'tp_push', id: o.id, date: day, fulfil }) });
-        const j = await res.json().catch(() => ({}));
-        if (res.ok && j.ok !== false) ok++; else bad.push(`${o.no}: ${j.error || res.status}`);
-      } catch(e){ bad.push(`${o.no}: no connection`); }
+      try { await wh({ action: 'tp_push', id: o.id, date: day, fulfil }); ok++; done.push(o.id); }
+      catch(e){ bad.push(`${o.no}: ${e.message}`); }
     }
+    // booked drops come off the plan (they're in Track-POD now); anything that failed stays on the run
+    r.stops = r.stops.filter(id => !done.includes(id)); r.google = null;
+    if (!r.stops.length) runs = runs.filter(x => x.id !== rid);
+    commit();
     $('bprog').innerHTML = `${ok} booked.${bad.length ? '<br><span style="color:var(--bad)">' + bad.map(esc).join('<br>') + '</span>' : ''}`;
-    if (!bad.length) { runs = runs.filter(x => x.id !== rid); save(); setTimeout(() => { closeModal(); load(); }, 900); toast(`Run booked: ${ok} drops in Track-POD for ${dshort(day)}`); }
+    if (!bad.length) { setTimeout(() => { closeModal(); load(); }, 900); toast(`Run booked: ${ok} drops in Track-POD for ${dshort(day)}`); }
     else { $('bc').disabled = false; $('bc').textContent = 'Close'; load(); }
+  };
+}
+
+// ---- order pop-out ----
+function gotoOrder(no){
+  try { if (window.parent !== window) { window.parent.postMessage({ tsdGoto: { screen: 'orders', open: no } }, location.origin); return; } } catch(e){}
+  location.href = 'orders.html?open=' + encodeURIComponent(no);
+}
+function linesTable(lines){
+  const ls = (lines || []).map(l => ({ ...l, go: Math.max(0, N(l.qty) - N(l.sent)) })).filter(l => N(l.qty) > 0);
+  if (!ls.length) return '<div class="sub">No lines</div>';
+  return `<table class="ln"><tr><th>SKU</th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Still to go</th></tr>${ls.map(l => `<tr><td>${esc(l.sku)}</td><td>${esc(l.name)}${N(l.bo) ? ` <span class="flag f-bad">${N(l.bo)} on backorder</span>` : ''}</td><td style="text-align:right">${N(l.qty)}</td><td style="text-align:right">${l.go}</td></tr>`).join('')}</table>`;
+}
+function popOrder(id){
+  const o = byId(id), c = !o && candById(id), b = !o && !c && (D.booked || []).find(x => x.id === id), x = o || c;
+  if (b) {
+    modal(`<h3>${esc(b.no)}</h3><div class="sub">${esc(b.customer)} · ${esc(b.postcode || '')} · ${Math.round(N(b.weight))} kg</div>
+      <div class="booked" style="color:var(--ink)">Already booked into Track-POD for <b>${dshort(b.tp_date)}</b>${b.route ? ' · route ' + esc(b.route) : ''}${b.driver ? ' · ' + esc(b.driver) : ''}. To change its day or take it off the van, do it in Track-POD.</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${window.TSDHold ? TSDHold.button({ id: b.id, no: b.no, customer: b.customer }, 'btn') : ''}<button class="btn" id="pgo">Open in Sales orders</button><button class="btn" id="pc">Close</button></div>`);
+  } else if (x) {
+    const r = o && runs.find(rr => rr.stops.includes(o.id)), d = o && dayOf(o.id);
+    const where = !o ? 'Courier order (not on the van)' : r ? `Run ${RL(runs.indexOf(r))}, ${dshort(day)}` : d ? `Planned for ${dshort(d)}, not on a run` : 'On the van list, not planned yet';
+    modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>${esc(x.no)}</h3><div style="font-weight:700">${esc(x.customer)}</div></div><span class="chip">${esc(where)}</span></div>
+      <div class="dv">
+        <div><div class="k">Deliver to</div>${esc(x.address || [x.town, x.postcode].filter(Boolean).join(', ')).replace(/, /g, '<br>')}</div>
+        <div><div class="k">Contact</div>${esc(x.contact || '')}${x.phone ? '<br>' + esc(x.phone) : ''}</div>
+        <div><div class="k">Order</div>${x.order_date ? 'Ordered ' + dshort(x.order_date) : ''}${x.ship_by ? '<br>Needed by ' + dshort(x.ship_by) : ''}${x.rep ? '<br>Rep: ' + esc(x.rep) : ''}${x.carrier ? '<br>Delivery: ' + esc(x.carrier) : ''}</div>
+        <div><div class="k">Money &amp; weight</div>${gbp(x.value)} ex VAT · delivery ${N(x.delivery) ? gbp(x.delivery) : 'free'}<br>${N(x.weight) ? Math.round(N(x.weight)) + ' kg' : 'No weight in Cin7'}</div>
+      </div>
+      ${o ? flags(o, r) : ''}${x.notes ? `<div class="note" style="font-size:13px">“${esc(x.notes)}”</div>` : ''}
+      ${linesTable(x.lines)}
+      ${o ? `<div class="bar" style="margin:0"><span class="sub">Move to</span><select data-move="${o.id}" aria-label="Move ${esc(o.no)}">${moveOptions(o.id, r)}</select></div>` : ''}
+      <div id="perr" class="sub" style="color:var(--bad)"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        ${c ? `<button class="btn y" id="padd">Put it on the van for ${dshort(day)}</button>` : ''}
+        ${o ? '<button class="btn" id="poff">Take off the van (back to courier)</button>' : ''}
+        ${window.TSDHold ? TSDHold.button({ id: x.id, no: x.no, customer: x.customer }, 'btn') : ''}
+        <button class="btn" id="pgo">Open in Sales orders</button><button class="btn" id="pc">Close</button></div>`, true);
+    const ms = document.querySelector('#mbox [data-move]'); if (ms) ms.onchange = () => onMove(ms);
+    const pa = $('padd'); if (pa) pa.onclick = () => confirmToVan({ ...c, state: 'courier' }, null);
+    const po = $('poff'); if (po) po.onclick = async () => {
+      if (po.dataset.sure !== '1') { po.dataset.sure = '1'; po.textContent = `Yes, take ${o.no} off the van`; po.style.borderColor = 'var(--bad)'; return; }
+      po.disabled = true;
+      try { await wh({ action: 'to_courier', id: o.id, delete_tp: false }); await moveToDay(o.id, null); closeModal(); toast(`${o.no} is back on Pick & Dispatch`); load(); }
+      catch(e){ $('perr').textContent = e.message; po.disabled = false; }
+    };
+  } else return toast("That order isn't on this screen any more. Refresh to update.");
+  const x2 = o || c || b;
+  $('pc').onclick = closeModal;
+  $('pgo').onclick = () => { closeModal(); gotoOrder(x2.no); };
+}
+if (window.TSDHold) TSDHold.onDone = () => { closeModal(); load(); };
+document.addEventListener('click', e => { const p = e.target.closest('[data-pop]'); if (p) { e.preventDefault(); popOrder(p.dataset.pop); } });
+
+// ---- run sheet: a printable list for the driver, in drop order ----
+function runSheet(rid){
+  const r = runs.find(x => x.id === rid), ri = runs.indexOf(r), n = runNumbers(r);
+  const e = s => esc(s).replace(/\n/g, '<br>');
+  const stops = n.os.map((o, i) => {
+    const ls = (o.lines || []).map(l => ({ ...l, go: Math.max(0, N(l.qty) - N(l.sent) - (o.backorder && o.stock_in !== 'all' ? N(l.bo) : 0)) })).filter(l => l.go > 0);
+    return `<tr><td class="n">${i + 1}</td><td><b>${esc(o.no)}</b><br>${esc(o.customer)}</td>
+      <td>${e(String(o.address || [o.town, o.postcode].filter(Boolean).join(', ')).replace(/, /g, '\n'))}</td>
+      <td>${esc(o.contact || '')}${o.phone ? '<br><b>' + esc(o.phone) + '</b>' : ''}</td>
+      <td>${ls.map(l => `${l.go} × ${esc(l.name)}`).join('<br>') || '—'}${o.notes ? `<div class="nt">${e(o.notes)}</div>` : ''}</td>
+      <td class="r">${N(o.weight) ? Math.round(N(o.weight)) + ' kg' : ''}</td><td class="sg"></td></tr>`;
+  }).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Run ${RL(ri)} ${dshort(day)}</title><style>
+    @page{size:A4 landscape;margin:10mm}body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#222;margin:0}
+    h1{font-size:20px;margin:0 0 2px}.s{color:#555;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse}th{background:#333;color:#fff;font-size:9px;letter-spacing:.8px;text-transform:uppercase;text-align:left;padding:6px}
+    td{border-bottom:1px solid #ccc;padding:7px 6px;vertical-align:top}tr{page-break-inside:avoid}.n{font-size:16px;font-weight:700;width:22px}
+    .r{text-align:right;white-space:nowrap}.sg{width:120px}.nt{margin-top:4px;padding:3px 5px;background:#f3f3f3;font-style:italic}
+  </style></head><body><h1>Run ${RL(ri)} · ${dshort(day)}</h1>
+  <div class="s">${esc(r.van || '')}${r.driver ? ' · ' + esc(r.driver) : ''} · ${n.os.length} drops · ${Math.round(n.kg)} kg · ${Math.round(n.miles)} miles${n.est ? ' (est)' : ''} · about ${Math.floor(n.minutes / 60)}h ${String(Math.round(n.minutes % 60)).padStart(2, '0')} · leaves TSD Bromham, SN15 2JA</div>
+  <table><tr><th></th><th>Order</th><th>Address</th><th>Contact</th><th>Going</th><th class="r">Weight</th><th>Signed / notes</th></tr>${stops}</table></body></html>`;
+  modal(`<h3>Run sheet · Run ${RL(ri)}, ${dshort(day)}</h3><iframe id="pv" title="Run sheet"></iframe>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="rsc">Close</button><button class="btn y" id="rsp">Print</button></div>`, true);
+  $('pv').srcdoc = html;
+  $('rsc').onclick = closeModal;
+  $('rsp').onclick = () => { try { $('pv').contentWindow.focus(); $('pv').contentWindow.print(); } catch(e){ toast("Couldn't open the print box"); } };
+}
+
+// ---- settings for the recommended orders ----
+function settingsModal(){
+  const S = D.settings;
+  modal(`<h3>Worth adding: settings</h3>
+    <div class="sub">Courier orders show under "Worth adding" when they're over the value <b>or</b> over the weight, and within the distance of a drop already planned or booked that day.</div>
+    <label class="sub">Order value over (£, ex VAT)<br><input type="number" id="smv" min="0" step="50" value="${N(S.min_value)}" style="width:100%"></label>
+    <label class="sub">Or weight over (kg)<br><input type="number" id="smk" min="0" step="10" value="${N(S.min_kg)}" style="width:100%"></label>
+    <label class="sub">Within (miles by road, roughly)<br><input type="number" id="smm" min="1" step="1" value="${N(S.max_miles)}" style="width:100%"></label>
+    <div id="serr" class="sub" style="color:var(--bad)"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="sc">Cancel</button><button class="btn y" id="ss">Save</button></div>`);
+  $('sc').onclick = closeModal;
+  $('ss').onclick = async () => {
+    $('ss').disabled = true;
+    try { const j = await api({ action: 'settings', min_value: $('smv').value, min_kg: $('smk').value, max_miles: $('smm').value }); D.settings = j.settings; closeModal(); toast('Saved. Orders that now meet the settings show after the next refresh.'); load(); }
+    catch(e){ $('serr').textContent = e.message; $('ss').disabled = false; }
   };
 }
 
@@ -329,7 +663,7 @@ function drawMap(){
   const pts = [[D.depot.lat, D.depot.lng]];
   L.marker([D.depot.lat, D.depot.lng], { icon: pinIcon('#fff', '⌂') }).bindPopup('<b>TSD Bromham</b>').addTo(layer);
   (D.booked || []).filter(b => b.tp_date === day && b.lat != null).forEach(b => {
-    L.circleMarker([b.lat, b.lng], { radius: 6, color: '#888', fillColor: '#666', fillOpacity: .8 }).bindPopup(`<b>${esc(b.no)}</b> ${esc(b.customer)}<br>Already booked ${dshort(b.tp_date)}`).addTo(layer);
+    L.circleMarker([b.lat, b.lng], { radius: 6, color: '#888', fillColor: '#666', fillOpacity: .8 }).bindPopup(`<b>${esc(b.no)}</b> ${esc(b.customer)}<br>Already booked ${dshort(b.tp_date)}<br><a href="#" data-pop="${b.id}">Details</a>`).addTo(layer);
   });
   const onRun = new Map(); runs.forEach((r, ri) => r.stops.forEach((id, i) => onRun.set(id, [ri, i])));
   runs.forEach((r, ri) => {
@@ -337,18 +671,25 @@ function drawMap(){
     const line = r.google && r.google.line ? r.google.line : [[D.depot.lat, D.depot.lng], ...r.stops.map(byId).filter(located).map(o => [o.lat, o.lng]), [D.depot.lat, D.depot.lng]];
     L.polyline(line, { color: c, weight: 4, opacity: .85, dashArray: r.google ? null : '6 8' }).addTo(layer);
   });
-  (D.orders || []).filter(located).forEach(o => {
+  // this day's orders, plus anything not planned yet (orders planned for other days stay off the map)
+  (D.orders || []).filter(o => located(o) && forThisDay(o)).forEach(o => {
     const at = onRun.get(o.id), c = at ? COLORS[at[0] % COLORS.length] : '#9aa0a8';
     L.marker([o.lat, o.lng], { icon: pinIcon(c, at ? at[1] + 1 : '·') })
-      .bindPopup(`<b>${esc(o.no)}</b> ${esc(o.customer)}<br>${esc(o.postcode || '')} · ${Math.round(N(o.weight))} kg · delivery ${gbp(o.delivery)}${o.notes ? '<br><i>' + esc(o.notes) + '</i>' : ''}`).addTo(layer);
+      .bindPopup(`<b>${esc(o.no)}</b> ${esc(o.customer)}<br>${esc(o.postcode || '')} · ${Math.round(N(o.weight))} kg · delivery ${gbp(o.delivery)}${o.notes ? '<br><i>' + esc(o.notes) + '</i>' : ''}<br><a href="#" data-pop="${o.id}">Details</a>`).addTo(layer);
     pts.push([o.lat, o.lng]);
+  });
+  // recommended courier orders, as small hollow circles
+  (recs() || []).forEach(c => {
+    L.circleMarker([c.lat, c.lng], { radius: 7, color: '#EED107', weight: 2, fillOpacity: 0 }).bindPopup(`<b>${esc(c.no)}</b> ${esc(c.customer)}<br>Courier order · ${gbp(c.value)} · ${Math.round(N(c.weight))} kg<br><a href="#" data-pop="${c.id}">Details</a>`).addTo(layer);
   });
   if (!drawMap.fitted && pts.length > 1) { map.fitBounds(pts, { padding: [30, 30] }); drawMap.fitted = true; }
 }
 
-$('day').onchange = () => { day = $('day').value; drawMap.fitted = false; restore(); render(); };
+$('day').onchange = () => setDay($('day').value);
 $('suggest').onclick = () => { if (runs.length && !confirm('Replace the runs you have for this day with a new suggestion?')) return; suggest(); };
 $('reload').onclick = load;
+$('addbtn').onclick = addByNumber;
+$('addno').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addByNumber(); } };
 if (token) start(); else showLogin();
 TSDAuth.mount(t => { token = t; start(); });
 </script>
