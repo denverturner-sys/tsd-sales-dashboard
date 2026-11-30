@@ -314,7 +314,7 @@ function card(o){
       <div class="r-cust"><div class="cust">${esc(o.customer)}</div>${place ? `<div class="meta">${esc(place)}</div>` : ''}</div>
       <div class="r-prod">${prod}</div>
       <div class="r-tags"><div class="tags">${tags}</div></div>
-      <div class="r-act">${prim}<span class="chev">${CHEV}</span></div>
+      <div class="r-act">${o.stage !== 'delivered' && window.TSDHold ? TSDHold.button(o, 'btn holdq') : ''}${prim}<span class="chev">${CHEV}</span></div>
     </summary>
     <div class="r-x">
       <div>
@@ -334,7 +334,7 @@ function card(o){
         ${o.fulfil_error && o.ship !== 'SHIPPED' ? `<div class="issue"><b>Cin7 wouldn't ${esc(o.fulfil_error.step)}</b> · ${new Date(o.fulfil_error.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}<br>“${esc(o.fulfil_error.message)}”</div>` : ''}
         ${o.van_outcome ? `<div class="issue"><b>Van run: ${esc(o.van_outcome)}</b>${o.ship === 'SHIPPED' ? ' · Cin7 shows the rest sent' : ' · the rest still needs sending. Rebook it in Track-POD or move it to courier.'}</div>` : ''}
         <div class="k2">Options</div>
-        <div class="btns">${btns}${o.stage !== 'delivered' && window.TSDHold ? TSDHold.button(o, 'btn out holdbtn') : ''}<button class="btn out notebtn" data-id="${o.id}" data-kind="delivery">Print note</button><button class="btn out notebtn lblbtn" data-id="${o.id}">Address label</button></div>
+        <div class="btns">${btns}<button class="btn out notebtn" data-id="${o.id}" data-kind="delivery">Print note</button><button class="btn out notebtn lblbtn" data-id="${o.id}">Address label</button></div>
       </div>
     </div>
   </details>`;
@@ -570,7 +570,7 @@ setTimeout(() => location.reload(), 6 * 3600e3);
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261130001';
+  const BUILD = '20261130002';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
