@@ -531,7 +531,7 @@ function bookModal(rid){
     <div class="sub">${n.os.length} drops · ${Math.round(n.kg)} kg · ${esc(r.van || '')}${r.driver ? ' · ' + esc(r.driver) : ''}. Each order goes into Track-POD for ${dshort(day)} in this order, ready to route. The warehouse then sees it on their van screen to pick and load.</div>
     ${warn ? `<div style="color:var(--bad)">${esc(warn)}</div>` : ''}
     <ol style="margin:0;padding-left:20px">${n.os.map(o => `<li>${esc(o.no)} ${esc(o.customer)} · ${esc(o.postcode || '')}</li>`).join('')}</ol>
-    <label class="sub"><input type="checkbox" id="bful"> Also pick, pack &amp; ship them in Cin7 now (the old way). Leave unticked so the warehouse ships each one when it's loaded.</label>
+    <label class="sub"><input type="checkbox" id="bful" checked> Also pick, pack &amp; ship them in Cin7 now (the old way, ticked by default). Untick only if the warehouse will press “Picked &amp; loaded” on each one.</label>
     <div id="bprog" class="sub"></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="bc">Cancel</button><button class="btn g" id="bok">Book ${n.os.length} drops</button></div>`);
   $('bc').onclick = closeModal;
