@@ -382,7 +382,7 @@ const NAVDEF = {
       { title: 'Warehouse', items: ['pick', 'van', 'collections', 'held', 'wbcoll', 'release', 'vanplan', 'vanprofit', 'printorders'] },
       { title: 'Stock', items: ['stock', 'stockcount', 'transfer', 'stockadj', 'barcodes'] }] },
     { key: 'acc', label: 'Accounts', short: 'Accounts', icon: 'receipt', desc: 'Invoicing, credit control, finance', groups: [
-      { title: 'Invoicing & credit control', items: ['accounts'] },
+      { title: 'Invoicing & credit control', items: ['accounts', 'invoicing'] },
       { title: 'Finance', items: ['finance'] }] }] },
   tasks: { label: 'Tasks & Projects', short: 'Tasks', depts: [
     { key: 'tp', label: 'Tasks & Projects', short: 'Tasks', icon: 'list', desc: "Everyone's work, one place", always: true, groups: [
@@ -400,7 +400,7 @@ const LBL = { '@home': 'Home', mysales: 'My sales', board: 'Notices & updates', 
   orders: 'Sales orders', pos: 'Trade counter', tracking: 'Tracking', wbsales: 'WB sales', website: 'Website', ads: 'Ads manager', rewards: 'Trade Rewards',
   whdash: 'Overview', purchasing: 'Purchasing', backorders: 'Backorders', goodsin: 'Goods in', pick: 'Pick & dispatch', van: 'Van team', collections: 'Collections',
   wbcoll: 'WB collections', release: 'Release queue', held: 'Held orders', vanplan: 'Van planning', vanprofit: 'Van profit', printorders: 'Print Orders', stock: 'Stock', stockcount: 'Stock count',
-  transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', finance: 'Finance',
+  transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', invoicing: 'Invoicing: shadow & live test', finance: 'Finance',
   projects: 'Projects & issues', mytasks: 'My tasks', boards: 'Department boards', scorecard: 'Scorecard', rocks: 'Rocks & issues', meeting: 'Weekly meeting', calls: 'Calls log', mycalls: 'My calls', teamtasks: 'Team tasks', sops: 'Checklists & SOPs', mgmthome: 'Today', users: 'Users & access',
   emails: 'Emails', supportall: 'Help & requests', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
 // the first item of a department is its landing page; inside Sales & Marketing the company dashboard is its overview
@@ -422,6 +422,8 @@ function buildNav(j){
   SCREENS.set('boards', { id: 'boards', name: 'Department boards', url: './eos.html?view=boards' });
   SCREENS.set('scorecard', { id: 'scorecard', name: 'Scorecard', url: './eos.html?view=scorecard' });
   SCREENS.set('rocks', { id: 'rocks', name: 'Rocks & issues', url: './eos.html?view=rocks' });
+  // 2 Dec: Invoicing (shadow scorecard + live test), admins only
+  if (admin) SCREENS.set('invoicing', { id: 'invoicing', name: 'Invoicing: shadow & live test', url: './invoicing.html' });
   if (admin) { SCREENS.set('meeting', { id: 'meeting', name: 'Weekly meeting', url: './eos.html?view=meeting' }); SCREENS.set('calls', { id: 'calls', name: 'Calls log', url: './calls.html' }); }
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
@@ -1498,7 +1500,7 @@ window.addEventListener('message', e => {
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261130002';
+  const BUILD = '20261202001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;

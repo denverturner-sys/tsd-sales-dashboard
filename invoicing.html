@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Invoicing · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select{font-family:inherit;font-size:15px}
+.wrap{padding:16px 20px 40px;max-width:1200px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;line-height:1.45}
+.tabs{display:flex;gap:6px;margin:8px 0 16px;flex-wrap:wrap}
+.tab{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer}
+.tab.on{background:var(--accent);color:var(--on-accent,#262727);border-color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.card h3{margin:0 0 4px;font-size:17px}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer}
+.btn.y{background:var(--accent);color:var(--on-accent,#262727);border-color:var(--accent)}
+.btn.red{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right}
+tr:last-child td{border-bottom:0}
+.pill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;border-radius:5px;padding:2px 7px;white-space:nowrap}
+.p-ready{background:var(--tint-good,rgba(125,219,152,.15));color:var(--good)}
+.p-flag{background:var(--tint-warn,rgba(238,209,7,.15));color:var(--accent)}
+.p-bad{background:var(--tint-bad,rgba(255,122,107,.15));color:var(--bad)}
+.p-grey{background:var(--panel2);color:var(--muted)}
+.why{font-size:12.5px;color:var(--muted);margin-top:3px}
+.state{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.big{font-family:var(--num);font-size:30px;letter-spacing:.5px;line-height:1}
+.on-g{color:var(--good)} .off-g{color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.note{background:var(--tint-warn,rgba(238,209,7,.10));border:1px solid var(--accent);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-bottom:12px}
+.muted{color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-family:var(--num);font-size:30px;letter-spacing:.5px;line-height:1}
+.kpi span{font-size:12px;color:var(--muted)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+#mbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;width:100%;max-width:560px;max-height:90vh;overflow:auto}
+#mbox h3{margin:0 0 8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:60}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+#msg{padding:40px;text-align:center;color:var(--muted)}
+.empty{color:var(--muted);padding:18px 0;text-align:center}
+</style>
+<script src="theme.js?v=20261130a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none"><div id="msg">Loading…</div></div>
+<div id="modal"><div id="mbox"></div></div>
+<div id="toast"></div>
+<script src="auth.js?v=20261113143211"></script>
+<script src="activity.js?v=20261113143211"></script>
+<script>
+// Invoicing (2 Dec 2026, Denver). Admins only.
+// Scorecard + Order log: the shadow (read-only). Watches every fulfilled order: what the system would have done vs what actually happened.
+// Live test: switch on, tick orders, press Authorise (Cin7) then Send (through Xero). Off by default, switches itself off at 6pm,
+// only sends invoices this screen authorised, and checks Xero hasn't already sent each one first.
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/invlive';
+const mem = {};
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k] = v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
+let token = store.get('tsd_me_token'), D = null, timer, TAB = store.get('inv_tab') || 'score', Q = '', selA = new Set(), selS = new Set(), busy = false;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = s => { if (!s) return ''; const d = new Date(s), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'Today ' + t : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + t; };
+const hrs = h => h == null ? '–' : (h < 48 ? Number(h).toFixed(1) + ' h' : (h / 24).toFixed(1) + ' days');
+const CH = { account: 'Account', counter: 'Trade counter', cash: 'Cash', web: 'Website', 'payment link': 'Payment link', 'portal/api': 'Portal / API' };
+const REASON = { margin: 'Low margin', below_usual: 'Below usual price', zero_price: '£0 line', first_order: 'First order', big: 'Over £2,000' };
+
+function toast(t){ const e = document.getElementById('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 4500); }
+function modal(h){ document.getElementById('mbox').innerHTML = h; document.getElementById('modal').style.display = 'flex'; }
+function closeModal(){ document.getElementById('modal').style.display = 'none'; }
+document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+function showLogin(msg){ clearInterval(timer); document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+async function api(body){
+  const r = await fetch(API, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error || j.ok === false) throw new Error(j.error || "Couldn't do that. Check the connection and try again.");
+  return j;
+}
+function start(){
+  document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; load();
+  clearInterval(timer);
+  timer = setInterval(() => { if (busy || document.getElementById('modal').style.display === 'flex' || selA.size || selS.size) return; load(); }, 60000);
+}
+async function load(){
+  try { D = await api(); render(); }
+  catch(x){ if (x.message !== 'login') document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
+}
+const reasons = r => (r || []).map(x => `<span title="${esc(x.detail)}">${esc(REASON[x.code] || x.code)}</span>`).join(' · ');
+const decPill = o => o.decision === 'flag' ? `<span class="pill p-flag">Flag</span>` : o.decision === 'ready' ? `<span class="pill p-ready">Ready</span>` : '';
+function editsText(o){
+  if (o.edit_count == null) return o.invoice_number ? '<span class="muted">checking…</span>' : '';
+  if (!o.edit_count) return '<span class="muted">No changes</span>';
+  return (o.edits || []).map(e => e.type === 'price' ? `${esc(e.sku)} £${e.from}→£${e.to}` : e.type === 'qty' ? `${esc(e.sku)} qty ${e.from}→${e.to}` : e.type === 'charges' ? `charges £${e.from}→£${e.to}` : `${esc(e.sku)} ${e.type}`).join('<br>') + (o.edit_value ? `<div class="why">${o.edit_value > 0 ? '+' : ''}${gbp(o.edit_value)} vs order</div>` : '');
+}
+
+function render(){
+  const app = document.getElementById('app');
+  const lr = D.last_run ? (D.last_run.error ? `<span style="color:var(--bad)">Last check failed: ${esc(D.last_run.error)}</span>` : `Last check ${when(D.last_run.at)}`) : '';
+  app.innerHTML = `<header><div><div class="title">Invoicing</div><div class="sub">The shadow watches every fulfilled order and records what the system would have done against what actually happened. Admins only; nobody else can see this screen. ${lr}</div></div></header>
+  <div class="tabs">${[['score','Scorecard'],['live','Live test'],['log','Order log']].map(([k,l]) => `<button class="tab ${TAB === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div><div id="body"></div>`;
+  app.querySelectorAll('.tab').forEach(b => b.onclick = () => { TAB = b.dataset.t; store.set('inv_tab', TAB); render(); });
+  ({ score: renderScore, live: renderLive, log: renderLog })[TAB]();
+}
+
+function renderScore(){
+  const all = D.score || [], fresh = all.filter(r => !r.backfill), rows = fresh.length ? fresh : all;
+  const sum = k => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const nonweb = rows.filter(r => r.channel !== 'web');
+  const nw = k => nonweb.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const caught = nw('edited_and_flagged'), missed = nw('edited_not_flagged'), fa = nw('flagged_not_edited'), edited = nw('price_edited'), compared = nw('compared');
+  document.getElementById('body').innerHTML = `
+  ${fresh.length ? '' : `<div class="note">No orders fulfilled since the shadow started yet, so this shows the 3-day starting sample (not used for speed figures). Real figures build from today.</div>`}
+  <div class="kpis">
+    <div class="kpi"><b>${sum('orders')}</b><span>Orders watched</span></div>
+    <div class="kpi"><b>${compared ? Math.round(100 * edited / compared) + '%' : '–'}</b><span>Invoices with a price change (not web)</span></div>
+    <div class="kpi"><b>${edited ? Math.round(100 * caught / edited) + '%' : '–'}</b><span>Of those, the system flagged</span></div>
+    <div class="kpi"><b>${missed}</b><span>Price changes the system missed</span></div>
+    <div class="kpi"><b>${fa}</b><span>Flagged but nothing changed</span></div>
+    <div class="kpi"><b>${sum('paid_never_sent')}</b><span>Paid but never sent from Xero</span></div>
+  </div>
+  <div class="card"><h3>By order type</h3><div class="sub" style="margin-bottom:8px">Times run from when the order was fulfilled. "Sent" is when Xero marked it sent, and by whom (see Order log).</div><div class="tbl"><table>
+    <tr><th>Type</th><th class="r">Orders</th><th class="r">Flagged</th><th class="r">Invoiced</th><th class="r">Fulfilled → invoiced</th><th class="r">Sent in Xero</th><th class="r">Fulfilled → sent</th><th class="r">Paid, never sent</th><th class="r">Price changed</th><th class="r">Caught / missed</th><th class="r">False alarms</th><th class="r">£ changed</th></tr>
+    ${rows.sort((a,b) => b.orders - a.orders).map(r => `<tr><td>${esc(CH[r.channel] || r.channel)}${r.backfill ? ' <span class="pill p-grey">sample</span>' : ''}</td><td class="r">${r.orders}</td><td class="r">${r.sys_flagged}</td><td class="r">${r.invoiced}${r.invoiced_before_fulfil ? `<div class="why">${r.invoiced_before_fulfil} before fulfil</div>` : ''}</td><td class="r">${hrs(r.med_hrs_fulfil_to_invoice)}</td><td class="r">${r.sent_in_xero}</td><td class="r">${hrs(r.med_hrs_fulfil_to_sent)}</td><td class="r">${r.paid_never_sent}</td><td class="r">${r.price_edited} of ${r.compared}</td><td class="r">${r.edited_and_flagged} / ${r.edited_not_flagged}</td><td class="r">${r.flagged_not_edited}</td><td class="r">${r.edit_value_total == null ? '–' : gbp(r.edit_value_total)}</td></tr>`).join('') || '<tr><td colspan="12" class="empty">Nothing yet</td></tr>'}
+  </table></div></div>
+  <div class="sub">Flags: margin under 25%, a line more than 10% below what this customer usually pays, a £0 line, a first order, or over £2,000 ex VAT. Website orders are invoiced automatically by the website link, so they're shown for completeness only.</div>`;
+}
+
+function renderLive(){
+  const L = D.live || {}, on = !!L.on;
+  const cands = D.candidates || [], send = D.sendable || [];
+  [...selA].forEach(id => { if (!cands.some(c => c.sale_id === id)) selA.delete(id); });
+  [...selS].forEach(id => { if (!send.some(c => c.sale_id === id)) selS.delete(id); });
+  document.getElementById('body').innerHTML = `
+  <div class="card"><div class="state">
+    <div><div class="big ${on ? 'on-g' : 'off-g'}">Live test ${on ? 'ON' : 'OFF'}</div>
+      <div class="sub">${on ? `Switched on by ${esc(L.by)} ${when(L.since)}. Switches itself off at 6pm.` : 'Shadow only: nothing is invoiced or sent. Nothing ever happens unless you press a button below.'}</div></div>
+    <button class="btn ${on ? 'red' : 'y'}" id="sw">${on ? 'Switch off' : 'Switch on for today'}</button>
+  </div></div>
+  <div class="card">
+    <div class="state"><div><h3>Xero</h3><div class="sub">${D.xero_can_send ? `Connected with permission to email invoices (${esc(D.xero_connected_by || '')}).` : `Connected read-only, so it can't send yet. Reconnect once and approve sending (2 minutes, in Xero).`}</div></div>
+    ${D.xero_can_send ? '<span class="pill p-ready">Can send</span>' : `<a class="btn y" href="${esc(D.xero_reconnect)}" target="_blank" rel="noopener">Reconnect Xero</a>`}</div>
+  </div>
+  <div class="card">
+    <div class="state"><div><h3>1. Authorise in Cin7</h3><div class="sub">Fully shipped or collected orders with no invoice yet (not website orders). Each is re-checked in Cin7 first: anything already invoiced is left alone.</div></div>
+      <button class="btn y" id="doA" ${on && selA.size ? '' : 'disabled'}>Authorise ${selA.size || ''} in Cin7</button></div>
+    <div class="tbl"><table><tr><th><input type="checkbox" id="allA" ${on ? '' : 'disabled'}></th><th>Order</th><th>Customer</th><th>Type</th><th>Fulfilled</th><th class="r">Ex VAT</th><th>System says</th></tr>
+    ${cands.map(o => `<tr><td><input type="checkbox" class="ca" data-id="${o.sale_id}" ${selA.has(o.sale_id) ? 'checked' : ''} ${on ? '' : 'disabled'}></td><td><b>${esc(o.order_number)}</b></td><td>${esc(o.customer)}</td><td>${esc(CH[o.channel] || o.channel)}</td><td>${when(o.fulfilled_at)}</td><td class="r">${gbp(o.order_total)}</td><td>${decPill(o)}<div class="why">${reasons(o.reasons)}</div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing waiting to be invoiced</td></tr>'}
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="state"><div><h3>2. Send through Xero</h3><div class="sub">Only invoices authorised on this screen. Cin7 copies them to Xero overnight, so they're usually sendable the next morning. Xero is asked first whether each is already sent.</div></div>
+      <button class="btn y" id="doS" ${on && selS.size && D.xero_can_send ? '' : 'disabled'}>Send ${selS.size || ''} through Xero</button></div>
+    <div class="tbl"><table><tr><th><input type="checkbox" id="allS" ${on ? '' : 'disabled'}></th><th>Order</th><th>Invoice</th><th>Customer</th><th class="r">Total</th><th>Authorised</th><th>In Xero?</th></tr>
+    ${send.map(o => `<tr><td><input type="checkbox" class="cs" data-id="${o.sale_id}" ${selS.has(o.sale_id) ? 'checked' : ''} ${on ? '' : 'disabled'}></td><td><b>${esc(o.order_number)}</b></td><td>${esc(o.invoice_number)}</td><td>${esc(o.customer || '')}</td><td class="r">${gbp(o.total)}</td><td>${when(o.at)} · ${esc(o.by)}</td><td>${o.sent_elsewhere ? `<span class="pill p-bad">Already sent</span><div class="why">${esc(o.sent_elsewhere)}</div>` : o.in_xero ? '<span class="pill p-ready">Yes</span>' : '<span class="pill p-grey">Not yet</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing authorised here waiting to send</td></tr>'}
+    </table></div>
+  </div>
+  <div class="card"><h3>What live mode has done</h3><div class="tbl"><table><tr><th>When</th><th>Order</th><th>Action</th><th>Result</th><th>By</th></tr>
+    ${(D.actions || []).map(a => `<tr><td>${when(a.at)}</td><td>${esc(a.order_number || '')}</td><td>${esc(a.action)}</td><td>${a.ok ? '' : '<span class="pill p-bad">Failed</span> '}${esc(a.message || '')}</td><td>${esc(a.by_name || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nothing yet</td></tr>'}
+  </table></div></div>`;
+  document.getElementById('sw').onclick = toggle;
+  document.querySelectorAll('.ca').forEach(c => c.onchange = () => { c.checked ? selA.add(c.dataset.id) : selA.delete(c.dataset.id); renderLive(); });
+  document.querySelectorAll('.cs').forEach(c => c.onchange = () => { c.checked ? selS.add(c.dataset.id) : selS.delete(c.dataset.id); renderLive(); });
+  const aA = document.getElementById('allA'); aA.checked = cands.length > 0 && cands.every(c => selA.has(c.sale_id)); aA.onchange = () => { cands.slice(0, 25).forEach(c => aA.checked ? selA.add(c.sale_id) : selA.delete(c.sale_id)); renderLive(); };
+  const aS = document.getElementById('allS'); aS.checked = send.length > 0 && send.every(c => selS.has(c.sale_id)); aS.onchange = () => { send.slice(0, 25).forEach(c => aS.checked ? selS.add(c.sale_id) : selS.delete(c.sale_id)); renderLive(); };
+  document.getElementById('doA').onclick = () => confirmRun('authorise');
+  document.getElementById('doS').onclick = () => confirmRun('send');
+}
+async function toggle(){
+  const on = !(D.live && D.live.on);
+  if (on) {
+    modal(`<h3>Switch live invoicing on?</h3><p class="sub">For today only (off at 6pm). It still does nothing until you tick orders and press Authorise or Send.</p><div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn y" id="go">Switch on</button></div>`);
+    document.getElementById('go').onclick = async () => { closeModal(); try { await api({ action: 'live', on: true }); toast('Live test is on until 6pm'); load(); } catch(x){ toast(x.message); } };
+  } else { try { await api({ action: 'live', on: false }); selA.clear(); selS.clear(); toast('Live test is off'); load(); } catch(x){ toast(x.message); } }
+}
+function confirmRun(kind){
+  const ids = [...(kind === 'authorise' ? selA : selS)].slice(0, 25);
+  const list = kind === 'authorise' ? D.candidates : D.sendable;
+  const names = ids.map(id => list.find(o => o.sale_id === id)).filter(Boolean);
+  const flagged = kind === 'authorise' ? names.filter(o => o.decision === 'flag').length : 0;
+  modal(`<h3>${kind === 'authorise' ? `Authorise ${ids.length} invoice${ids.length === 1 ? '' : 's'} in Cin7?` : `Email ${ids.length} invoice${ids.length === 1 ? '' : 's'} through Xero?`}</h3>
+    <div class="sub" style="margin-bottom:10px">${kind === 'authorise' ? 'Cin7 creates and authorises each invoice from the order, exactly like the Invoice button on Accounts. They reach Xero overnight.' : 'Xero emails each customer its invoice with Xero\'s own email and marks it sent.'}</div>
+    ${flagged ? `<div class="note">${flagged} of these ${flagged === 1 ? 'is' : 'are'} flagged. Check ${flagged === 1 ? 'it' : 'them'} before going ahead.</div>` : ''}
+    <div class="sub" style="max-height:180px;overflow:auto;margin-bottom:12px">${names.map(o => `${esc(o.order_number)} · ${esc(o.customer || '')} ${o.decision === 'flag' ? '<span class="pill p-flag">Flag</span>' : ''}`).join('<br>')}</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn y" id="go">${kind === 'authorise' ? 'Authorise' : 'Send'}</button></div>`);
+  document.getElementById('go').onclick = async () => {
+    const g = document.getElementById('go'); g.disabled = true; g.textContent = 'Working…'; busy = true;
+    try {
+      const r = await api({ action: kind, ids });
+      (kind === 'authorise' ? selA : selS).clear();
+      modal(`<h3>Done</h3><div class="tbl"><table>${(r.results || []).map(x => `<tr><td><b>${esc(x.no || '')}</b></td><td>${x.ok ? (x.skipped ? `<span class="pill p-grey">Skipped</span> ${esc(x.skipped)}` : `<span class="pill p-ready">${kind === 'authorise' ? 'Invoiced' : 'Sent'}</span> ${esc(x.invoice || x.sent || '')}${x.total != null ? ' · ' + gbp(x.total) : ''}`) : `<span class="pill p-bad">Not done</span> ${esc(x.error)}`}</td></tr>`).join('')}</table></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn y" onclick="closeModal()">OK</button></div>`);
+      load();
+    } catch(x){ closeModal(); toast(x.message); }
+    busy = false;
+  };
+}
+
+function renderLog(){
+  const q = Q.toLowerCase();
+  const rows = (D.recent || []).filter(o => !q || [o.order_number, o.customer, o.invoice_number, o.channel].some(v => String(v || '').toLowerCase().includes(q)));
+  document.getElementById('body').innerHTML = `<div class="row" style="margin-bottom:10px"><input id="q" placeholder="Search order, customer or invoice" value="${esc(Q)}" style="flex:1;min-width:220px"><span class="sub">${rows.length} orders, last 60 days</span></div>
+  <div class="card"><div class="tbl"><table><tr><th>Order</th><th>Type</th><th>Fulfilled</th><th>System said</th><th>Invoice</th><th>Changes vs order</th><th>Sent (Xero)</th><th>Paid</th></tr>
+  ${rows.slice(0, 300).map(o => `<tr><td><b>${esc(o.order_number)}</b><div class="why">${esc(o.customer)}</div></td><td>${esc(CH[o.channel] || o.channel)}${o.backfill ? ' <span class="pill p-grey">sample</span>' : ''}</td><td>${when(o.fulfilled_at)}</td><td>${decPill(o)}<div class="why">${reasons(o.reasons)}</div></td>
+    <td>${o.invoice_number ? `${esc(o.invoice_number)}<div class="why">${o.invoiced_before_fulfil ? 'before fulfil' : when(o.invoice_seen_at)} · ${esc(o.authorised_via || '')}${o.paid_upfront ? ' · paid up front' : ''}</div>` : '<span class="muted">not yet</span>'}</td>
+    <td>${editsText(o)}</td><td>${o.sent_at ? `${when(o.sent_at)}<div class="why">${esc(o.sent_by || '')}</div>` : (o.paid_at ? '<span class="pill p-bad">Never sent</span>' : '<span class="muted">–</span>')}</td><td>${o.paid_at ? when(o.paid_at) : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Nothing yet</td></tr>'}
+  </table></div></div>`;
+  const qi = document.getElementById('q'); qi.oninput = () => { Q = qi.value; const p = qi.selectionStart; renderLog(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p); };
+}
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+<script>
+(function(){
+  const BUILD = '20261202001';
+  const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement; return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
+  let newer = false;
+  async function check(){ try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); } if (newer && !busy()) location.reload(); } catch(e){} }
+  setInterval(check, 120000);
+})();
+</script>
+</body>
+</html>
