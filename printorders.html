@@ -50,6 +50,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:po
 .pr-pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap}
 .pr-not{background:var(--line);color:var(--muted)}
 .pr-yes{background:var(--panel2);color:var(--blue);border:1px solid var(--blue)}
+.web{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--good);color:var(--bg);white-space:nowrap;vertical-align:1px}
+.repc{font-size:12.5px;color:var(--muted)}
+#sr{min-width:170px}
 .empty{color:var(--muted);padding:16px 0}
 .on{color:var(--good)} .off{color:var(--bad)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -96,6 +99,12 @@ const DN = { pick: 'Pick sheet', picklist: 'Pick list', packslip: 'Packing list'
 const SELECTED = new Set();
 const isBO = o => String(o.status || '').toUpperCase() === 'BACKORDERED';
 const isPrinted = o => !!o.prints;
+// 4 Dec (Denver): website orders come in paid and ready, so the warehouse can print them straight away
+const isWeb = o => /^woo ?commerce$/i.test(String(o.rep || ''));
+const REPKEY = 'tsd_print_rep';
+const getRep = () => { try { return localStorage.getItem(REPKEY) || ''; } catch(e){ return ''; } };
+const saveRep = v => { try { localStorage.setItem(REPKEY, v); } catch(e){} };
+const REPS = ['Ashley', 'Coty', 'Dean', 'Denver', 'Etienne', 'Martin', 'Morgan', 'Rosena', 'Sarita', 'Toby'];
 
 function toast(t){ const e = document.getElementById('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 3500); }
 function modal(h){ document.getElementById('mbox').innerHTML = h; document.getElementById('modal').style.display = 'flex'; }
@@ -111,7 +120,8 @@ async function api(qs, body){
 
 function shell(){
   document.getElementById('app').innerHTML = `<header><div><div class="title">Print Orders</div><div class="sub">Pick sheets and packing lists, printed and logged here — not from Cin7. <span id="stn"></span></div></div></header>
-  <div class="bar"><input id="sq" placeholder="Search order number, customer or postcode"><select id="sl"><option value="">Both sites</option><option>Bromham</option><option>Wootton Bassett</option></select></div>
+  <div class="bar"><input id="sq" placeholder="Search order number, customer or postcode"><select id="sl"><option value="">Both sites</option><option>Bromham</option><option>Wootton Bassett</option></select>
+    <select id="sr" title="Sales rep"><option value="">All reps</option><option value="__me">My orders</option><option value="WooCommerce">Website (WooCommerce)</option><optgroup label="Rep">${REPS.map(r => `<option value="${r}">${r}</option>`).join('')}</optgroup><option value="(none)">No rep</option></select></div>
   <div class="toolbar">
     <span class="cnt" id="cnt">Loading…</span>
     <div class="spacer"></div>
@@ -125,17 +135,24 @@ function shell(){
   document.getElementById('prsel').onchange = e => setPr(e.target.value);
   let qt; document.getElementById('sq').oninput = e => { clearTimeout(qt); qt = setTimeout(load, 350); };
   document.getElementById('sl').onchange = load;
+  const sr = document.getElementById('sr'); sr.value = getRep(); if (sr.selectedIndex < 0) sr.value = '';
+  sr.onchange = () => { saveRep(sr.value); SELECTED.clear(); load(); };
   document.getElementById('btnSel').onclick = () => printIds([...SELECTED]);
-  document.getElementById('btnAll').onclick = () => printIds((D.orders || []).filter(o => !isPrinted(o) && !isBO(o)).map(o => o.id));
+  // 4 Dec (Denver): backordered orders are included again. Stock in Cin7 isn't always right, so they're printed and the warehouse checks the shelf.
+  document.getElementById('btnAll').onclick = () => printIds((D.orders || []).filter(o => !isPrinted(o)).map(o => o.id));
 }
 
 async function load(){
   const q = document.getElementById('sq').value.trim(), loc = document.getElementById('sl').value;
+  const rv = document.getElementById('sr').value, repQ = rv === '__me' ? (D && D.me ? D.me : (window.__me || '')) : rv;
   try {
     // 30 Nov: orders on hold or cancelled in the system aren't printed from here (they're on Held orders)
-    const [d, hm] = await Promise.all([api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=open'),
+    const [d, hm] = await Promise.all([api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=open' + (repQ ? '&rep=' + encodeURIComponent(repQ) : '')),
       window.TSDHold ? TSDHold.api('?map=1').then(j => j.map || {}).catch(() => ({})) : Promise.resolve({})]);
     const before = (d.orders || []).length; d.orders = (d.orders || []).filter(o => !hm[o.id]); d.held_out = before - d.orders.length;
+    // "My orders" needs the login's name, which comes back with the first load: fetch again once we know it
+    if (rv === '__me' && !repQ && d.me) { window.__me = d.me; D = d; return load(); }
+    if (d.me) window.__me = d.me;
     D = d; draw();
   }
   catch(x){ if (x.message !== 'login') { const l = document.getElementById('list'); if (l) l.innerHTML = `<div class="empty">${esc(x.message)}</div>`; } }
@@ -146,22 +163,23 @@ function draw(){
   if (stn) stn.innerHTML = ['dispatch', 'office'].map(p => D.online[p] ? `<b class="on">● ${PR[p]} connected</b>` : `<b class="off">● ${PR[p]} not connected</b>`).join(' &nbsp; ');
   // drop selections for orders no longer on screen
   const ids = new Set((D.orders || []).map(o => o.id)); [...SELECTED].forEach(id => { if (!ids.has(id)) SELECTED.delete(id); });
-  const boCount = (D.orders || []).filter(isBO).length, allCount = (D.orders || []).filter(o => !isPrinted(o) && !isBO(o)).length;
-  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${boCount ? ` · <b>${boCount}</b> backordered` : ''}${D.held_out ? ` · ${D.held_out} on hold or cancelled, not shown` : ''}`;
+  const boCount = (D.orders || []).filter(isBO).length, allCount = (D.orders || []).filter(o => !isPrinted(o)).length, webCount = (D.orders || []).filter(isWeb).length;
+  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${webCount ? ` · <b>${webCount}</b> website` : ''}${boCount ? ` · <b>${boCount}</b> backordered` : ''}${D.held_out ? ` · ${D.held_out} on hold or cancelled, not shown` : ''}`;
   const bw = document.getElementById('bowarn');
-  if (boCount) { bw.style.display = 'block'; bw.textContent = `${boCount} backordered order${boCount === 1 ? ' is' : 's are'} left out of "Print all unprinted" — check stock first, then print it from the order itself if you're happy to go.`; }
+  const rv = document.getElementById('sr').value;
+  if (rv === '__me' && D.me) { bw.style.display = 'block'; bw.textContent = `Showing orders with ${D.me} as the sales rep in Cin7.`; }
   else bw.style.display = 'none';
   document.getElementById('btnAll').textContent = `Print all unprinted (${allCount})`; document.getElementById('btnAll').disabled = !allCount;
   document.getElementById('btnSel').textContent = `Print selected (${SELECTED.size})`; document.getElementById('btnSel').disabled = !SELECTED.size;
-  document.getElementById('list').innerHTML = D.orders.length ? `<table class="ol"><tr><th style="width:30px"><input type="checkbox" id="selall"></th><th>Order</th><th>Customer</th><th class="hm">Site</th><th>Status</th><th>Printed</th><th class="r hm">Lines</th></tr>` +
+  document.getElementById('list').innerHTML = D.orders.length ? `<table class="ol"><tr><th style="width:30px"><input type="checkbox" id="selall"></th><th>Order</th><th>Customer</th><th class="hm">Rep</th><th class="hm">Site</th><th>Status</th><th>Printed</th><th class="r hm">Lines</th></tr>` +
     D.orders.map(o => `<tr class="clk" data-row="${o.id}"><td onclick="event.stopPropagation()"><input type="checkbox" data-sel="${o.id}" ${SELECTED.has(o.id) ? 'checked' : ''}></td>
-      <td><b>${esc(o.no)}</b>${o.ref ? `<div class="sub">Web #${esc(o.ref)}</div>` : ''}</td>
-      <td>${esc(o.customer)}</td><td class="hm">${esc(o.location)}</td>
+      <td><b>${esc(o.no)}</b>${isWeb(o) ? '<span class="web" title="Website order: paid and ready to go, print it straight away">WEBSITE · READY</span>' : ''}${o.ref ? `<div class="sub">${isWeb(o) ? 'Web #' : 'Ref '}${esc(o.ref)}</div>` : ''}</td>
+      <td>${esc(o.customer)}</td><td class="hm repc">${isWeb(o) ? 'Website' : esc(o.rep || '')}</td><td class="hm">${esc(o.location)}</td>
       <td><span class="st ${esc(o.status)}">${esc(o.status)}</span></td>
       <td>${o.prints ? `<span class="pr-pill pr-yes" title="${esc(when(o.prints.at))} by ${esc(o.prints.by)}">Printed${o.prints.n > 1 ? ' ×' + o.prints.n : ''} · ${esc(o.prints.by)}</span>` : '<span class="pr-pill pr-not">Not printed</span>'}</td>
       <td class="r hm">${o.lines ?? ''}</td></tr>`).join('') + '</table>' + (D.orders.length >= 100 ? '<div class="sub" style="margin-top:8px">Showing the latest 100. Search to narrow it down.</div>' : '') : '<div class="empty">No open orders match.</div>';
   const selAll = document.getElementById('selall');
-  if (selAll) { const sel = (D.orders || []).filter(o => !isBO(o)); selAll.checked = sel.length > 0 && sel.every(o => SELECTED.has(o.id));
+  if (selAll) { const sel = (D.orders || []); selAll.checked = sel.length > 0 && sel.every(o => SELECTED.has(o.id));
     selAll.onchange = () => { sel.forEach(o => selAll.checked ? SELECTED.add(o.id) : SELECTED.delete(o.id)); draw(); }; }
   document.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? SELECTED.add(c.dataset.sel) : SELECTED.delete(c.dataset.sel); draw(); });
   document.querySelectorAll('tr[data-row]').forEach(r => r.onclick = () => openDlg(D.orders.find(o => o.id === r.dataset.row)));
@@ -170,8 +188,6 @@ function draw(){
 // queues a Pick sheet + Packing list for each order id, to whichever printer is selected
 async function printIds(ids){
   if (!ids.length) return;
-  const bo = ids.filter(id => isBO((D.orders || []).find(o => o.id === id) || {}));
-  if (bo.length && !confirm(`${bo.length} of these ${bo.length === 1 ? 'is' : 'are'} backordered. Check stock before printing. Print them anyway?`)) return;
   const pr = document.getElementById('prsel').value || 'dispatch';
   document.getElementById('btnSel').disabled = true; document.getElementById('btnAll').disabled = true;
   let ok = 0, fail = 0;
@@ -202,7 +218,8 @@ async function openDlg(o){
   let log = [];
   try { log = (await api('', { action: 'printlog', id: o.id })).log || []; } catch(e){}
   const st = ['dispatch', 'office'].map(p => D.online[p] ? `<span class="on">● ${PR[p]} connected</span>` : `<span class="off">● ${PR[p]} not connected</span>`).join(' &nbsp; ');
-  modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3 style="margin:0">${esc(o.no)} · ${esc(o.customer)}</h3>${isBO(o) ? '<span class="st BACKORDERED">BACKORDERED</span>' : ''}</div>
+  modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3 style="margin:0">${esc(o.no)} · ${esc(o.customer)}</h3><span>${isWeb(o) ? '<span class="web">WEBSITE · PAID, READY TO GO</span> ' : ''}${isBO(o) ? '<span class="st BACKORDERED">BACKORDERED</span>' : ''}</span></div>
+    ${isWeb(o) ? '<div class="sub" style="color:var(--good)">Website order: paid online, print and send it.</div>' : (o.rep ? `<div class="sub">Rep: <b style="color:var(--ink)">${esc(o.rep)}</b></div>` : '')}
     <div class="sub">${st}</div>
     <div class="sub" style="color:var(--ink)">Print again as</div>
     ${docs.map(([d, n, h]) => `<div class="docrow"><div style="flex:1;min-width:120px"><b>${n}</b> <span class="sub">${h}</span></div>
@@ -214,7 +231,6 @@ async function openDlg(o){
   document.getElementById('togo').onclick = () => { closeModal(); gotoPick(o.no); };
   document.querySelectorAll('[data-pv]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = 'Loading…'; try { const j = await api('?doc=' + b.dataset.pv + '&id=' + o.id); preview(o, j, b.dataset.pv); } catch(x){ document.getElementById('perr').textContent = x.message; b.disabled = false; b.textContent = 'View / print here'; } });
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => {
-    if (isBO(o) && !confirm('This order is backordered. Check stock before printing. Print it anyway?')) return;
     b.disabled = true; const pr = b.dataset.p;
     try { const j = await api('', { action: 'print', id: o.id, doc: b.dataset.q, printer: pr }); closeModal(); toast(j.online[pr] ? 'Sent to the ' + PR[pr].toLowerCase() : 'Queued. The ' + PR[pr].toLowerCase() + ' is not connected, it will print when it is back.'); load(); }
     catch(x){ document.getElementById('perr').textContent = x.message; b.disabled = false; }
@@ -232,7 +248,7 @@ TSDAuth.mount(t => { token = t; start(); });
 </script>
 <script>
 (function(){
-  const BUILD = '20261130001';
+  const BUILD = '20261204001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement; return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
   async function check(){ try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); } if (newer && !busy()) location.reload(); } catch(e){} }
