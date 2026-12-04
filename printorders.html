@@ -32,6 +32,7 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:transparen
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .pbtn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;font-size:13px}
 .pbtn:hover{border-color:var(--accent)}
+.pbtn:disabled{opacity:.35;cursor:not-allowed;border-color:var(--line)!important}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bar input{flex:1;min-width:200px}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
@@ -53,6 +54,14 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:po
 .web{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--good);color:var(--bg);white-space:nowrap;vertical-align:1px}
 .repc{font-size:12.5px;color:var(--muted)}
 #sr{min-width:170px}
+.fz{background:var(--blue);color:var(--bg);font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.ful{background:var(--line);color:var(--ink);font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap}
+table.ol tr.isfz td{background:color-mix(in srgb, var(--blue) 10%, transparent)}
+table.ol tr.isful td{opacity:.6}
+.fzbox{border:1px solid var(--blue);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.fzbox input{width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer}
 .empty{color:var(--muted);padding:16px 0}
 .on{color:var(--good)} .off{color:var(--bad)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -97,9 +106,17 @@ const when = s => { const d = new Date(s), t = d.toLocaleTimeString('en-GB', { h
 const PN = { dispatch: 'Dispatch printer', office: 'Office printer', counter: 'Bromham counter printer', wbcounter: 'Wootton Bassett counter printer', browser: 'This computer' };
 const DN = { pick: 'Pick sheet', picklist: 'Pick list', packslip: 'Packing list', order: 'Sales order', quote: 'Quote', proforma: 'Proforma invoice', invoice: 'VAT invoice' };
 const SELECTED = new Set();
+const WH_DOCS = ['pick', 'picklist', 'packslip'];
 const isBO = o => String(o.status || '').toUpperCase() === 'BACKORDERED';
 const isPrinted = o => !!o.prints;
 // 4 Dec (Denver): website orders come in paid and ready, so the warehouse can print them straight away
+// 4 Dec (Denver): frozen = not to be printed yet (e.g. not paid); fulfilled = Cin7 says it's already gone. Neither is picked up by
+// "Print all" or select-all. A frozen order's pick/pack documents can't be printed at all until it's unfreezed (the server refuses).
+// A fulfilled one can still be printed by opening it and asking for it.
+const isFrozen = o => !!o.frozen;
+const isDone = o => !!o.fulfilled;
+const printable = o => !isPrinted(o) && !isFrozen(o) && !isDone(o);
+const ago = s => { const m = Math.max(0, Math.round((Date.now() - new Date(s).getTime()) / 60000)); if (m < 60) return m + 'm'; const h = Math.round(m / 60); if (h < 24) return h + 'h'; return Math.floor(h / 24) + 'd' + (h % 24 && h < 72 ? ' ' + (h % 24) + 'h' : ''); };
 const isWeb = o => /^woo ?commerce$/i.test(String(o.rep || ''));
 const REPKEY = 'tsd_print_rep';
 const getRep = () => { try { return localStorage.getItem(REPKEY) || ''; } catch(e){ return ''; } };
@@ -139,7 +156,7 @@ function shell(){
   sr.onchange = () => { saveRep(sr.value); SELECTED.clear(); load(); };
   document.getElementById('btnSel').onclick = () => printIds([...SELECTED]);
   // 4 Dec (Denver): backordered orders are included again. Stock in Cin7 isn't always right, so they're printed and the warehouse checks the shelf.
-  document.getElementById('btnAll').onclick = () => printIds((D.orders || []).filter(o => !isPrinted(o)).map(o => o.id));
+  document.getElementById('btnAll').onclick = () => printIds((D.orders || []).filter(printable).map(o => o.id));
 }
 
 async function load(){
@@ -163,8 +180,9 @@ function draw(){
   if (stn) stn.innerHTML = ['dispatch', 'office'].map(p => D.online[p] ? `<b class="on">● ${PR[p]} connected</b>` : `<b class="off">● ${PR[p]} not connected</b>`).join(' &nbsp; ');
   // drop selections for orders no longer on screen
   const ids = new Set((D.orders || []).map(o => o.id)); [...SELECTED].forEach(id => { if (!ids.has(id)) SELECTED.delete(id); });
-  const boCount = (D.orders || []).filter(isBO).length, allCount = (D.orders || []).filter(o => !isPrinted(o)).length, webCount = (D.orders || []).filter(isWeb).length;
-  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${webCount ? ` · <b>${webCount}</b> website` : ''}${boCount ? ` · <b>${boCount}</b> backordered` : ''}${D.held_out ? ` · ${D.held_out} on hold or cancelled, not shown` : ''}`;
+  const boCount = (D.orders || []).filter(isBO).length, allCount = (D.orders || []).filter(printable).length, webCount = (D.orders || []).filter(isWeb).length,
+    fzCount = (D.orders || []).filter(isFrozen).length, doneCount = (D.orders || []).filter(o => isDone(o) && !isPrinted(o)).length;
+  document.getElementById('cnt').innerHTML = `<b>${D.orders.length}</b> open order${D.orders.length === 1 ? '' : 's'}${webCount ? ` · <b>${webCount}</b> website` : ''}${boCount ? ` · <b>${boCount}</b> backordered` : ''}${fzCount ? ` · <b>${fzCount}</b> frozen` : ''}${doneCount ? ` · <b>${doneCount}</b> already fulfilled, not printed` : ''}${D.held_out ? ` · ${D.held_out} on hold or cancelled, not shown` : ''}`;
   const bw = document.getElementById('bowarn');
   const rv = document.getElementById('sr').value;
   if (rv === '__me' && D.me) { bw.style.display = 'block'; bw.textContent = `Showing orders with ${D.me} as the sales rep in Cin7.`; }
@@ -172,14 +190,14 @@ function draw(){
   document.getElementById('btnAll').textContent = `Print all unprinted (${allCount})`; document.getElementById('btnAll').disabled = !allCount;
   document.getElementById('btnSel').textContent = `Print selected (${SELECTED.size})`; document.getElementById('btnSel').disabled = !SELECTED.size;
   document.getElementById('list').innerHTML = D.orders.length ? `<table class="ol"><tr><th style="width:30px"><input type="checkbox" id="selall"></th><th>Order</th><th>Customer</th><th class="hm">Rep</th><th class="hm">Site</th><th>Status</th><th>Printed</th><th class="r hm">Lines</th></tr>` +
-    D.orders.map(o => `<tr class="clk" data-row="${o.id}"><td onclick="event.stopPropagation()"><input type="checkbox" data-sel="${o.id}" ${SELECTED.has(o.id) ? 'checked' : ''}></td>
+    D.orders.map(o => `<tr class="clk${isFrozen(o) ? ' isfz' : isDone(o) ? ' isful' : ''}" data-row="${o.id}"><td onclick="event.stopPropagation()"><input type="checkbox" data-sel="${o.id}" ${SELECTED.has(o.id) ? 'checked' : ''} ${isFrozen(o) || isDone(o) ? `disabled title="${isFrozen(o) ? 'Frozen: open it to unfreeze' : 'Already fulfilled: open it to print another copy'}"` : ''}></td>
       <td><b>${esc(o.no)}</b>${isWeb(o) ? '<span class="web" title="Website order: paid and ready to go, print it straight away">WEBSITE · READY</span>' : ''}${o.ref ? `<div class="sub">${isWeb(o) ? 'Web #' : 'Ref '}${esc(o.ref)}</div>` : ''}</td>
       <td>${esc(o.customer)}</td><td class="hm repc">${isWeb(o) ? 'Website' : esc(o.rep || '')}</td><td class="hm">${esc(o.location)}</td>
       <td><span class="st ${esc(o.status)}">${esc(o.status)}</span></td>
-      <td>${o.prints ? `<span class="pr-pill pr-yes" title="${esc(when(o.prints.at))} by ${esc(o.prints.by)}">Printed${o.prints.n > 1 ? ' ×' + o.prints.n : ''} · ${esc(o.prints.by)}</span>` : '<span class="pr-pill pr-not">Not printed</span>'}</td>
+      <td>${isFrozen(o) ? `<span class="fz" title="${esc(o.frozen.reason)} (${esc(o.frozen.by)})">❄ Frozen ${esc(ago(o.frozen.at))} · ${esc(o.frozen.reason.length > 28 ? o.frozen.reason.slice(0, 27) + '…' : o.frozen.reason)}</span> ` : ''}${isDone(o) ? '<span class="ful" title="Cin7 says this order is already fulfilled">Fulfilled</span> ' : ''}${o.prints ? `<span class="pr-pill pr-yes" title="${esc(when(o.prints.at))} by ${esc(o.prints.by)}">Printed${o.prints.n > 1 ? ' ×' + o.prints.n : ''} · ${esc(o.prints.by)}</span>` : '<span class="pr-pill pr-not">Not printed</span>'}</td>
       <td class="r hm">${o.lines ?? ''}</td></tr>`).join('') + '</table>' + (D.orders.length >= 100 ? '<div class="sub" style="margin-top:8px">Showing the latest 100. Search to narrow it down.</div>' : '') : '<div class="empty">No open orders match.</div>';
   const selAll = document.getElementById('selall');
-  if (selAll) { const sel = (D.orders || []); selAll.checked = sel.length > 0 && sel.every(o => SELECTED.has(o.id));
+  if (selAll) { const sel = (D.orders || []).filter(o => !isFrozen(o) && !isDone(o)); selAll.checked = sel.length > 0 && sel.every(o => SELECTED.has(o.id));
     selAll.onchange = () => { sel.forEach(o => selAll.checked ? SELECTED.add(o.id) : SELECTED.delete(o.id)); draw(); }; }
   document.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? SELECTED.add(c.dataset.sel) : SELECTED.delete(c.dataset.sel); draw(); });
   document.querySelectorAll('tr[data-row]').forEach(r => r.onclick = () => openDlg(D.orders.find(o => o.id === r.dataset.row)));
@@ -220,17 +238,39 @@ async function openDlg(o){
   const st = ['dispatch', 'office'].map(p => D.online[p] ? `<span class="on">● ${PR[p]} connected</span>` : `<span class="off">● ${PR[p]} not connected</span>`).join(' &nbsp; ');
   modal(`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3 style="margin:0">${esc(o.no)} · ${esc(o.customer)}</h3><span>${isWeb(o) ? '<span class="web">WEBSITE · PAID, READY TO GO</span> ' : ''}${isBO(o) ? '<span class="st BACKORDERED">BACKORDERED</span>' : ''}</span></div>
     ${isWeb(o) ? '<div class="sub" style="color:var(--good)">Website order: paid online, print and send it.</div>' : (o.rep ? `<div class="sub">Rep: <b style="color:var(--ink)">${esc(o.rep)}</b></div>` : '')}
+    ${isFrozen(o) ? `<div class="fzbox"><div><b>❄ Frozen</b> by ${esc(o.frozen.by)} · ${esc(when(o.frozen.at))} (${esc(ago(o.frozen.at))} ago)</div><div>${esc(o.frozen.reason)}</div>
+        <div class="sub">Pick sheets and packing lists can't be printed until it's unfrozen. It's on the 4pm frozen orders email until then.</div>
+        <div><button class="btn y" id="unfz">Unfreeze, OK to print</button></div></div>`
+      : `<div id="fzarea"><button class="pbtn" id="fzbtn" style="border-color:var(--blue)">❄ Freeze, don't print yet</button></div>`}
+    ${isDone(o) ? '<div class="sub" style="color:var(--ink)"><b>Already fulfilled in Cin7.</b> It\'s left out of Print all. Only print it here if you really need another copy.</div>' : ''}
     <div class="sub">${st}</div>
     <div class="sub" style="color:var(--ink)">Print again as</div>
-    ${docs.map(([d, n, h]) => `<div class="docrow"><div style="flex:1;min-width:120px"><b>${n}</b> <span class="sub">${h}</span></div>
-      <button class="pbtn" data-pv="${d}">View / print here</button><button class="pbtn" data-q="${d}" data-p="dispatch" style="border-color:var(--accent)">Dispatch</button><button class="pbtn" data-q="${d}" data-p="office" style="border-color:var(--accent)">Office</button></div>`).join('')}
+    ${docs.map(([d, n, h]) => { const lock = isFrozen(o) && WH_DOCS.includes(d); return `<div class="docrow"><div style="flex:1;min-width:120px"><b>${n}</b> <span class="sub">${h}</span></div>
+      <button class="pbtn" data-pv="${d}" ${lock ? 'disabled title="Frozen"' : ''}>View / print here</button><button class="pbtn" data-q="${d}" data-p="dispatch" style="border-color:var(--accent)" ${lock ? 'disabled title="Frozen"' : ''}>Dispatch</button><button class="pbtn" data-q="${d}" data-p="office" style="border-color:var(--accent)" ${lock ? 'disabled title="Frozen"' : ''}>Office</button></div>`; }).join('')}
     <div id="perr" class="sub"></div>
     <div class="sub" style="color:var(--ink);margin-top:4px">Print log</div>
     <div class="loglist">${log.length ? log.map(x => `<div class="logrow${x.status === 'failed' ? ' failed' : ''}"><span>${esc(when(x.requested_at))} · ${esc(DN[x.doc] || x.doc)}${x.copies > 1 ? ' ×' + x.copies : ''}</span><span class="who">${esc(PN[x.printer] || x.printer)} · ${esc(x.requested_by)}${x.status === 'failed' ? ' · failed' : x.status === 'queued' || x.status === 'printing' ? ' · waiting' : ''}</span></div>`).join('') : '<div class="logrow"><span class="sub">Never printed from here.</span></div>'}</div>
     <div class="row"><button class="pbtn" id="togo">Open in Pick &amp; dispatch →</button><button class="btn" onclick="closeModal()">Close</button></div>`);
   document.getElementById('togo').onclick = () => { closeModal(); gotoPick(o.no); };
+  const uf = document.getElementById('unfz');
+  if (uf) uf.onclick = async () => { uf.disabled = true; try { await api('', { action: 'unfreeze', id: o.id }); o.frozen = null; toast(o.no + ' unfrozen'); load(); openDlg(o); } catch(x){ document.getElementById('perr').textContent = x.message; uf.disabled = false; } };
+  const fb = document.getElementById('fzbtn');
+  if (fb) fb.onclick = () => {
+    document.getElementById('fzarea').innerHTML = `<div class="fzbox"><b>Freeze ${esc(o.no)}</b><div class="chips">${['Waiting for payment', 'Check with the rep first', 'Customer to confirm', 'Waiting on stock'].map(r => `<span class="chip" data-r="${r}">${r}</span>`).join('')}</div>
+      <input id="fzr" maxlength="300" placeholder="Why it mustn't be printed yet"><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="fzx">Cancel</button><button class="btn y" id="fzok">Freeze it</button></div></div>`;
+    document.querySelectorAll('.chip[data-r]').forEach(c => c.onclick = () => { document.getElementById('fzr').value = c.dataset.r; });
+    document.getElementById('fzr').focus();
+    document.getElementById('fzx').onclick = () => openDlg(o);
+    document.getElementById('fzok').onclick = async () => {
+      const reason = document.getElementById('fzr').value.trim(); if (reason.length < 3) { document.getElementById('perr').textContent = 'Say why it\'s frozen.'; return; }
+      document.getElementById('fzok').disabled = true;
+      try { await api('', { action: 'freeze', id: o.id, reason }); SELECTED.delete(o.id); closeModal(); toast(o.no + ' frozen'); load(); }
+      catch(x){ document.getElementById('perr').textContent = x.message; document.getElementById('fzok').disabled = false; }
+    };
+  };
   document.querySelectorAll('[data-pv]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = 'Loading…'; try { const j = await api('?doc=' + b.dataset.pv + '&id=' + o.id); preview(o, j, b.dataset.pv); } catch(x){ document.getElementById('perr').textContent = x.message; b.disabled = false; b.textContent = 'View / print here'; } });
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => {
+    if (isDone(o) && WH_DOCS.includes(b.dataset.q) && !confirm(o.no + ' is already fulfilled in Cin7. Print another copy anyway?')) return;
     b.disabled = true; const pr = b.dataset.p;
     try { const j = await api('', { action: 'print', id: o.id, doc: b.dataset.q, printer: pr }); closeModal(); toast(j.online[pr] ? 'Sent to the ' + PR[pr].toLowerCase() : 'Queued. The ' + PR[pr].toLowerCase() + ' is not connected, it will print when it is back.'); load(); }
     catch(x){ document.getElementById('perr').textContent = x.message; b.disabled = false; }
@@ -248,7 +288,7 @@ TSDAuth.mount(t => { token = t; start(); });
 </script>
 <script>
 (function(){
-  const BUILD = '20261204001';
+  const BUILD = '20261204002';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement; return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
   async function check(){ try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); } if (newer && !busy()) location.reload(); } catch(e){} }
