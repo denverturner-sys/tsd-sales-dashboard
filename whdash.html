@@ -70,6 +70,18 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const dd = n => n === 1 ? '1 day' : n + ' days';
 const dmy = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}) : '';
 let lastData = null;
+// 7 Dec (Denver): labels booked from the Shipments screen for orders that had already gone (additions, replacements, mistakes)
+async function drawExtra(){
+  const el = document.getElementById('xlbl'); if (!el) return;
+  try {
+    const r = await fetch('https://uppxdrihpxsygaorffro.supabase.co/functions/v1/shipments?summary=1', {cache:'no-store'}); if (!r.ok) throw 0;
+    const x = await r.json(), t = s => { const d = new Date(s); return (d.toDateString() === new Date().toDateString() ? 'today ' : d.toLocaleDateString('en-GB', {weekday:'short'}) + ' ') + d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}); };
+    el.innerHTML = `<h2>EXTRA &amp; REPLACEMENT LABELS (7 DAYS)</h2>` + (!x.total ? '<div class="empty">None this week.</div>' :
+      `<div class="sub" style="margin-bottom:6px"><b style="color:var(--ink)">${x.total}</b> this week${x.today ? ` · <b style="color:var(--ink)">${x.today}</b> today` : ''}${x.replace ? ` · ${x.replace} replacing a label booked wrong` : ''}</div>`
+      + x.by_reason.slice(0, 4).map(b => `<div class="bar"><div class="l">${esc(b.reason)}</div><div class="b"><i style="width:${Math.round(100 * b.n / x.total)}%"></i></div><div class="v">${b.n}</div></div>`).join('')
+      + x.recent.slice(0, 5).map(r => `<div class="row"><span><b>${esc(r.no)}</b> ${esc(r.courier || '')} ${esc(r.service || '')}<br><span class="sub">${esc(r.reason || '')}${r.note ? ': ' + esc(r.note) : ''}</span></span><span class="sub" style="white-space:nowrap;text-align:right">${esc(t(r.at))}${r.by ? '<br>' + esc(r.by) : ''}</span></div>`).join(''));
+  } catch(e) { el.innerHTML = '<h2>EXTRA &amp; REPLACEMENT LABELS (7 DAYS)</h2><div class="empty">Couldn\'t load.</div>'; }
+}
 function draw(d){
   lastData = d;
   const pct = d.week_sent ? Math.round(100 * d.week_late / d.week_sent) : 0;
@@ -85,6 +97,7 @@ function draw(d){
   <div class="cols">
     <div class="card"><h2>SENT TODAY BY SERVICE</h2>${d.by_service_today.length ? d.by_service_today.map(x => `<div class="bar"><div class="l">${esc(x.service)}</div><div class="b"><i style="width:${Math.round(100 * x.n / max)}%"></i></div><div class="v">${x.n}</div></div>`).join('') : '<div class="empty">Nothing sent yet today.</div>'}</div>
     <div class="card"><h2>OVERDUE RIGHT NOW</h2>${d.overdue_list.length ? d.overdue_list.map(x => `<div class="row"><span><b>${esc(x.no)}</b> ${esc(x.customer || '')}<br><span class="sub">${esc(x.service || 'No service set')}</span></span><span class="late">${dd(x.days_late)} late</span></div>`).join('') : '<div class="empty">All good. Nothing overdue.</div>'}</div>
+    <div class="card" id="xlbl"><h2>EXTRA &amp; REPLACEMENT LABELS (7 DAYS)</h2><div class="empty">Loading…</div></div>
     <div class="card"><h2>WENT OUT LATE (LAST 7 DAYS)</h2>${d.late_list.length ? d.late_list.map(x => `<div class="row"><span><b>${esc(x.no)}</b> ${esc(x.customer || '')}<br><span class="sub">${esc(x.service || 'No service set')} · sent ${new Date(x.sent + 'T12:00:00').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'})}</span></span><span class="late">${dd(x.days_late)} late</span></div>`).join('') : '<div class="empty">Nothing went out late.</div>'}</div>
   </div>
   <div class="mini">
@@ -182,11 +195,11 @@ function closeModal(){ document.getElementById('modal').style.display = 'none'; 
 document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 async function load(){
-  try { const r = await fetch(API, {cache:'no-store'}); if (!r.ok) throw 0; draw(await r.json()); }
+  try { const r = await fetch(API, {cache:'no-store'}); if (!r.ok) throw 0; draw(await r.json()); drawExtra(); }
   catch(e){ if (!document.getElementById('out').innerHTML) document.getElementById('upd').textContent = "Can't load right now. Check the connection."; }
 }
 load(); setInterval(load, 60000);
-(function(){ const BUILD='20261126001'; setInterval(async () => { try { const t = await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text(); const m = t.match(/const BUILD='(\d+)'/); if (m && m[1] !== BUILD) location.reload(); } catch(e){} }, 300000); })();
+(function(){ const BUILD='20261207001'; setInterval(async () => { try { const t = await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text(); const m = t.match(/const BUILD='(\d+)'/); if (m && m[1] !== BUILD) location.reload(); } catch(e){} }, 300000); })();
 </script>
 </body>
 </html>
