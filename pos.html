@@ -604,7 +604,8 @@ async function editSale(r){
 }
 
 // ---------- 17 Nov (Denver), POS phase 2: credit notes ----------
-// Pick what's coming back, whether it goes back on the shelf, a restocking charge (15% suggested), how it's refunded, a reason,
+// Pick what's coming back, whether it goes back on the shelf, a restocking charge, how it's refunded, a reason,
+// 14 Dec (Denver): returns policy is no charge within 14 days, 20% restocking from day 15, and nothing over 30 days without a manager.
 // and the PIN of whoever is serving. Bob raises the invoice first if Accounts haven't yet, then the credit note in Cin7 (it syncs to Xero).
 async function creditNote(ref){
   let c;
@@ -615,16 +616,16 @@ async function creditNote(ref){
     ${c.credits.length ? `<div class="sub" style="margin-top:4px">Already credited: ${c.credits.map(x => `${esc(x.number || 'credit')} ${gbp(x.total)}`).join(', ')}</div>` : ''}`;
   const stop = c.voided ? 'That order was cancelled in Cin7.' : c.ship !== 'SHIPPED' ? (c.ship === 'PARTIALLY SHIPPED' ? 'Only part of this order has been collected. Do this credit note in Cin7 for now.' : "Nothing on this order has gone yet, so there's nothing to credit. Open the sale and use Edit instead.") : !lines.length ? 'Everything on this order has already been credited.' : '';
   if (stop) { m.innerHTML = `<div class="box mbox">${head}<div class="bad" style="margin-top:10px">${esc(stop)}</div><div class="acts"><button class="btn" id="cx">Close</button></div></div>`; document.body.appendChild(m); $('cx').onclick = () => m.remove(); return; }
-  const late = c.days != null && c.days > 14;
+  const late = c.days != null && c.days > 14, veryLate = c.days != null && c.days > 30;
   let refund = c.customer === 'Cash Sale' ? '' : 'account';
   m.innerHTML = `<div class="box mbox">${head}
-    ${late ? `<div class="warn" style="margin-top:10px"><b>Over 14 days.</b> This was bought ${c.days} days ago, outside the 14-day returns window. Only take it back if a manager is happy to.</div>` : ''}
+    ${veryLate ? `<div class="warn" style="margin-top:10px"><b>Over 30 days.</b> This was bought ${c.days} days ago, outside our returns policy. Only take it back if a manager is happy to.</div>` : late ? `<div class="warn" style="margin-top:10px"><b>Over 14 days.</b> This was bought ${c.days} days ago, so the 20% restocking charge applies.</div>` : ''}
     <div class="k" style="margin-top:12px">What's coming back?</div>
     ${lines.map((l, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"><input type="checkbox" data-ck="${i}" style="width:24px;height:24px">
       <div style="flex:1;min-width:180px">${esc(l.name)}<div class="sub">${esc(l.sku)} · ${gbp(l.price)} ex VAT${l.discount ? ` less ${qf(l.discount)}%` : ''} · ${qf(l.left)} can be credited${l.credited ? ` (${qf(l.credited)} already)` : ''}</div></div>
       <input data-cq="${i}" value="${qf(l.left)}" inputmode="decimal" style="width:76px" title="Quantity coming back">
       <label class="sub" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" data-rs="${i}" checked style="width:20px;height:20px"> Back on the shelf</label></div>`).join('')}
-    <div class="g2" style="margin-top:12px"><div><div class="k">Restocking charge %</div><input id="cpct" value="15" inputmode="decimal"><div class="sub">15% suggested for goods going back into stock. 0 if it was faulty or our mistake.</div></div>
+    <div class="g2" style="margin-top:12px"><div><div class="k">Restocking charge %</div><input id="cpct" value="${late ? 20 : 0}" inputmode="decimal"><div class="sub">No charge within 14 days, 20% after that. 0 if it was faulty or our mistake.</div></div>
       <div><div class="k">Reason</div><select id="crs"><option value="">Pick a reason</option><option>Ordered too much</option><option>Changed their mind</option><option>Wrong item ordered</option><option>Faulty / damaged</option><option>Our mistake</option><option>Other</option></select><input id="crs2" placeholder="Anything else to note" style="margin-top:6px"></div></div>
     <div class="k" style="margin-top:12px">How is it refunded?</div>
     <div class="seg" id="crf">${[['card', 'Back to card'], ['cash', 'Cash'], ['account', 'Credit on account']].map(([v, t]) => `<button data-rf="${v}" class="${refund === v ? 'on' : ''}" ${v === 'account' && c.customer === 'Cash Sale' ? 'disabled' : ''}>${t}</button>`).join('')}</div>
