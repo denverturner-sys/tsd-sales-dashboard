@@ -378,12 +378,12 @@ const NAVDEF = {
       { title: 'Marketing', items: ['rewards'] }] },
     { key: 'ops', label: 'Operations', short: 'Ops', icon: 'box', desc: 'Purchasing, warehouse, stock', groups: [
       { items: ['whdash'] },
-      { title: 'Purchasing', items: ['purchasing', 'backorders', 'goodsin'] },
+      { title: 'Purchasing', items: ['purchasing', 'backorders', 'goodsin', 'rebates'] },
       { title: 'Warehouse', items: ['pick', 'van', 'collections', 'held', 'wbcoll', 'release', 'vanplan', 'vanprofit', 'printorders', 'shipments'] },
       { title: 'Stock', items: ['stock', 'stockcount', 'transfer', 'stockadj', 'barcodes'] }] },
     { key: 'acc', label: 'Accounts', short: 'Accounts', icon: 'receipt', desc: 'Invoicing, credit control, finance', groups: [
       { title: 'Invoicing & credit control', items: ['accounts', 'invoicing'] },
-      { title: 'Finance', items: ['finance'] }] }] },
+      { title: 'Finance', items: ['finance', 'rebates'] }] }] },
   tasks: { label: 'Tasks & Projects', short: 'Tasks', depts: [
     { key: 'tp', label: 'Tasks & Projects', short: 'Tasks', icon: 'list', desc: "Everyone's work, one place", always: true, groups: [
       { items: ['boards', 'scorecard', 'rocks'] },
@@ -400,7 +400,7 @@ const LBL = { '@home': 'Home', mysales: 'My sales', board: 'Notices & updates', 
   orders: 'Sales orders', pos: 'Trade counter', tracking: 'Tracking', wbsales: 'WB sales', website: 'Website', ads: 'Ads manager', rewards: 'Trade Rewards',
   whdash: 'Overview', purchasing: 'Purchasing', backorders: 'Backorders', goodsin: 'Goods in', pick: 'Pick & dispatch', van: 'Van team', collections: 'Collections',
   wbcoll: 'WB collections', release: 'Release queue', held: 'Held orders', vanplan: 'Van planning', vanprofit: 'Van profit', printorders: 'Print Orders', shipments: 'Shipments', stock: 'Stock', stockcount: 'Stock count',
-  transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', invoicing: 'Invoicing: shadow & live test', finance: 'Finance',
+  transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', invoicing: 'Invoicing: shadow & live test', finance: 'Finance', rebates: 'Supplier rebates',
   projects: 'Projects & issues', mytasks: 'My tasks', boards: 'Department boards', scorecard: 'Scorecard', rocks: 'Rocks & issues', meeting: 'Weekly meeting', calls: 'Calls log', mycalls: 'My calls', teamtasks: 'Team tasks', sops: 'Checklists & SOPs', mgmthome: 'Today', users: 'Users & access',
   emails: 'Emails', supportall: 'Help & requests', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
 // the first item of a department is its landing page; inside Sales & Marketing the company dashboard is its overview
@@ -1060,7 +1060,7 @@ const SOP_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/sops';   
 const GS_ALIAS = { stockcount: 'stock take count stocktake', goodsin: 'deliveries book in receiving delivery', pick: 'dispatch pick pack courier send', van: 'van drivers delivery runs', tracking: 'track parcel courier where is my order',
   orders: 'orders order search so sales order print invoice', support: 'report problem help request issue bug', board: 'holiday holidays off leave notices', backorders: 'backorder waiting stock', collections: 'collection collect trade counter',
   wbcoll: 'wootton bassett collection', barcodes: 'barcode scan', transfer: 'transfers move stock between sites', stockadj: 'adjustments adjust stock', purchasing: 'purchase orders suppliers buying', quotes: 'quote quotes hubspot follow up',
-  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', accounts: 'invoice credit control' };
+  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', rebates: 'rebate rebates ardex bal supplier bonus', accounts: 'invoice credit control' };
 const GS_WHERE = { dispatch: ['Pick & Dispatch', () => 'pick'], van: ['Van Team', () => 'van'], collection: ['Collections', wb => wb ? 'wbcoll' : 'collections'] };
 let GS = { n: 0, t: null };
 const hasScreen = id => DEPTS.some(d => d.screens.some(s => s.id === id));
@@ -1500,7 +1500,7 @@ window.addEventListener('message', e => {
 // Self-update: every 2 minutes, check GitHub for a newer copy of this page. If there is one, reload into it
 // (waits if someone has a pop-up open or is typing). So nobody ever needs a new link or a forced refresh.
 (function(){
-  const BUILD = '20261207001';
+  const BUILD = '20261215001';
   const busy = () => { const m = document.getElementById('modal'); const a = document.activeElement;
     return (m && getComputedStyle(m).display !== 'none') || (a && a.matches && a.matches('input,textarea,select')); };
   let newer = false;
