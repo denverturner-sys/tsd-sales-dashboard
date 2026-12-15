@@ -77,6 +77,17 @@ svg text{font-family:var(--body);fill:var(--muted);font-size:11px}
 .ok{color:var(--good);font-weight:700}
 details{margin-top:12px}
 summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.stabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
+.stabs button{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px}
+.stabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.stabs .dot{width:10px;height:10px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.filters button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+.filters button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+table.ov td{padding:10px 8px;vertical-align:middle}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--hover,rgba(255,255,255,.04))}
+.mbar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line);min-width:160px}
+.mbar i{display:block;height:100%}
 #msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
 #login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
 @media (max-width:600px){.wrap{padding:12px}.v{font-size:34px}.title{font-size:28px}.supname{font-size:28px}}
@@ -118,11 +129,21 @@ async function refresh(){
 }
 
 // ---------------- the maths (same as the suppliers' trackers) ----------------
-const rateFor = (tiers, spend) => tiers.reduce((r, t) => spend >= N(t.from) ? N(t.rate) : r, 0);
+// a tier with "applies":"band" pays its rate only on the spend inside that band (wedi); otherwise the rate is on all spend
+const tierAt = (tiers, spend) => tiers.reduce((t, x) => spend >= N(x.from) ? x : t, tiers[0] || { from: 0, rate: 0 });
+const rateFor = (tiers, spend) => N(tierAt(tiers, spend).rate);
+const turnoverAt = (tiers, spend) => {
+  const t = tierAt(tiers, spend); if (t.applies !== 'band') return spend * N(t.rate);
+  return tiers.reduce((r, x, i) => { if (x.applies !== 'band' || spend <= N(x.from)) return r; const top = i + 1 < tiers.length ? N(tiers[i + 1].from) : Infinity; return r + (Math.min(spend, top) - N(x.from)) * N(x.rate); }, 0); };
+// extras: {type:'flat', from, amount} (Genesis growth bonus) / {type:'subset', threshold, rate} (Mapei: Ultracare over £18k lifts every band 1%)
+const bonusAt = (s, spend) => (s.bonuses || []).reduce((t, b) => b.type === 'flat' ? t + (spend >= N(b.from) ? N(b.amount) : 0)
+  : b.type === 'subset' ? t + (N(s._watch) >= N(b.threshold) && rateFor(s.tiers, spend) > 0 ? spend * N(b.rate) : 0) : t, 0);
+const tierName = (s, t) => s.rates_known === false ? 'tier ' + (s.tiers.filter(x => N(x.from) > 0).indexOf(t) + 1) : pct(N(t.rate), Math.round(N(t.rate) * 1000) % 10 ? 1 : 0);
 const nextTier = (tiers, spend) => tiers.find(t => N(t.from) > spend) || null;
 const growthRate = (s, spend) => { if (!N(s.growth_target)) return 0; const p = spend / N(s.growth_target); return (s.growth_bands || []).reduce((r, b) => p >= N(b.pct) ? N(b.rate) : r, 0); };
 const nextGrowth = (s, spend) => (s.growth_bands || []).map(b => ({ ...b, at: N(s.growth_target) * N(b.pct) })).find(b => b.at > spend) || null;
-const rebateAt = (s, spend) => { const tr = rateFor(s.tiers, spend), gr = growthRate(s, spend); return { tr, gr, turnover: spend * tr, growth: spend * gr, total: spend * (tr + gr) }; };
+const rebateAt = (s, spend) => { const tr = rateFor(s.tiers, spend), gr = growthRate(s, spend), turnover = turnoverAt(s.tiers, spend), bonus = bonusAt(s, spend);
+  return { tr, gr, turnover, growth: spend * gr, bonus, total: turnover + spend * gr + bonus, known: s.rates_known !== false }; };
 
 function calc(s){
   const today = new Date(D.today + 'T12:00:00'), y = s.year, curM = today.getFullYear() === y ? today.getMonth() + 1 : (today.getFullYear() > y ? 13 : 0);
@@ -145,29 +166,73 @@ function calc(s){
   const low = agreed + sure + runRate * restMonths;
   const high = low + maybe;
   const paid = (s.paid || []).reduce((t, p) => t + N(p.amount), 0);
-  const watch = months.reduce((t, m) => t + m.watch, 0);
-  return { months, invoiced, agreed, complete, runRate, supplierProj, pipe, sure, maybe, low, high, paid, watch, curM, restMonths };
+  const watch = months.reduce((t, m) => t + m.watch, 0); s._watch = watch;
+  // supplier's own year-to-date figures (where they don't send monthly ones), against ours to the same month end
+  const cps = (s.checkpoints || []).map(k => { const mm = Number(String(k.to).slice(5, 7)); return { ...k, ours: months.filter(m => m.m <= mm).reduce((t, m) => t + m.counted, 0) }; });
+  return { cps, months, invoiced, agreed, complete, runRate, supplierProj, pipe, sure, maybe, low, high, paid, watch, curM, restMonths };
 }
 
 // ---------------- page ----------------
+let TAB = store.get('tsd_reb_tab') || 'all', FILTER = store.get('tsd_reb_filter') || 'all';
+function summary(s, c){
+  const r = rebateAt(s, c.low), nt = nextTier(s.tiers, c.low), gap = nt ? N(nt.from) - c.low : null;
+  const gain = nt && r.known ? rebateAt(s, N(nt.from)).total - r.total : 0;
+  const cut = s.cutoff_at && new Date(s.cutoff_at) > new Date() ? s.cutoff_at : null;
+  const close = nt && gap <= Math.max(5000, N(nt.from) * 0.03);
+  let status, cls;
+  if (!r.known) { status = nt ? `${gbpk(gap)} to ${tierName(s, nt)}` : 'Top tier'; cls = close ? 'p-warn' : 'p-info'; }
+  else if (!nt) { status = 'Top band'; cls = 'p-good'; }
+  else if (close) { status = `${gbpk(gap)} off ${tierName(s, nt)}`; cls = 'p-warn'; }
+  else if (r.tr === 0) { status = `${gbpk(gap)} short of any rebate`; cls = 'p-bad'; }
+  else { status = `In the ${tierName(s, tierAt(s.tiers, c.low))} band`; cls = 'p-good'; }
+  const action = !!(close && (gain > 0 || !r.known)) || !!(cut && (new Date(cut) - new Date()) < 7 * 86400000 && nt && r.known && gap < 30000);
+  return { r, nt, gap, gain, cut, status, cls, action };
+}
 function render(){
   const app = document.getElementById('app');
   const S = D.schemes || [];
-  const C = S.map(s => ({ s, c: calc(s) }));
-  const tot = C.reduce((a, {s, c}) => { const r = rebateAt(s, c.low); a.fc += r.total; a.paid += c.paid; return a; }, { fc: 0, paid: 0 });
+  const C = S.map(s => ({ s, c: calc(s) })).map(o => ({ ...o, m: summary(o.s, o.c) }));
+  if (TAB !== 'all' && !C.some(o => String(o.s.id) === TAB)) TAB = 'all';
+  const known = C.filter(o => o.m.r.known), unknown = C.filter(o => !o.m.r.known);
+  const tot = known.reduce((a, {c, m}) => { a.fc += m.r.total; a.paid += c.paid; return a; }, { fc: 0, paid: 0 });
+  const act = C.filter(o => o.m.action);
   const nextCut = S.filter(s => s.cutoff_at && new Date(s.cutoff_at) > new Date()).sort((a, b) => new Date(a.cutoff_at) - new Date(b.cutoff_at))[0];
+  const order = [...C].sort((a, b) => (b.m.action - a.m.action) || (b.m.r.total - a.m.r.total));
   app.innerHTML = `
   <header><div class="l"><img src="${LOGO}" alt="TSD"><div><div class="title">Supplier rebates ${S[0] ? S[0].year : ''}</div>
     <div class="sub">Etienne, Rosena, Denver, Morgan and Toby · spend from the suppliers' invoices in Xero, updated ${D.synced ? new Date(D.synced).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '–'} · on order from Cin7</div></div></div></header>
   <div class="tiles">
-    <div class="card"><div class="k">Rebate on course for ${S[0] ? S[0].year : ''}</div><div class="v">${gbp(tot.fc)}</div><div class="s">turnover + growth, all suppliers, if what's on order lands this year</div></div>
-    <div class="card"><div class="k">Already paid / credited</div><div class="v">${gbp(tot.paid)}</div><div class="s">quarterly turnover rebates so far</div></div>
-    <div class="card"><div class="k">Still to come</div><div class="v good">${gbp(tot.fc - tot.paid)}</div><div class="s">mostly the year-end payment: last quarter's turnover rebate plus the growth rebate</div></div>
-    ${nextCut ? `<div class="card"><div class="k">Next order cut-off</div><div class="v warnt">${countdown(nextCut.cutoff_at)}</div><div class="s">${esc(new Date(nextCut.cutoff_at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))} · ${S.filter(s => s.cutoff_at === nextCut.cutoff_at).map(s => esc(s.supplier)).join(' & ')}</div></div>` : ''}
+    <div class="card"><div class="k">Rebate on course for ${S[0] ? S[0].year : ''}</div><div class="v">${gbp(tot.fc)}</div><div class="s">${known.length} suppliers, if what's on order lands this year${unknown.length ? ` · ${unknown.map(o => esc(o.s.supplier)).join(', ')} not included (rates not known)` : ''}</div></div>
+    <div class="card"><div class="k">Already paid / credited</div><div class="v">${gbp(tot.paid)}</div><div class="s">paid during the year so far</div></div>
+    <div class="card"><div class="k">Still to come</div><div class="v good">${gbp(tot.fc - tot.paid)}</div><div class="s">mostly paid or credited after year end</div></div>
+    <div class="card"><div class="k">Worth acting on</div><div class="v ${act.length ? 'warnt' : ''}">${act.length}</div><div class="s">${act.length ? act.map(o => `<b>${esc(o.s.supplier)}</b> ${esc(o.m.status)}`).join(' · ') : 'nothing close to a band right now'}${nextCut ? ` · next cut-off ${esc(new Date(nextCut.cutoff_at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}` : ''}</div></div>
   </div>
-  ${C.map(({s, c}) => supplierCard(s, c)).join('')}
-  <div class="note" style="margin-top:6px">How it works: each supplier sets the rebate band and the growth rebate from projected spend for the year (spend so far × 12 ÷ months), and pays both percentages on every pound of rebatable spend. The turnover rebate is paid quarterly, less what's already been paid; the growth rebate is paid once, after year end. If the year finishes in a lower band than the projection, the last payment shrinks to make up for it. Months show the supplier's own figure where we have it, with ours from Xero alongside to check.</div>`;
-  C.forEach(({s, c}) => wire(s, c));
+  <nav class="stabs">
+    <button data-tab="all" class="${TAB === 'all' ? 'on' : ''}">Overview</button>
+    ${order.map(({s, m}) => `<button data-tab="${s.id}" class="${TAB === String(s.id) ? 'on' : ''}"><span class="dot" style="background:${esc(s.colour || 'var(--accent)')}"></span>${esc(s.supplier)}${m.action ? ' <b class="warnt">•</b>' : ''}</button>`).join('')}
+  </nav>
+  <div id="pane">${TAB === 'all' ? overview(order) : (o => supplierCard(o.s, o.c))(C.find(o => String(o.s.id) === TAB))}</div>
+  <div class="note" style="margin-top:6px">How it works: each supplier's band is set by spend for the year (projected from spend so far until the year ends). Most pay the band's % on every pound; wedi pay each band's % only on the spend inside it until the top band. Months show the supplier's own figure where we have it, with ours from Xero alongside to check. Click a supplier for the detail.</div>`;
+  app.querySelectorAll('.stabs button').forEach(b => b.onclick = () => { TAB = b.dataset.tab; store.set('tsd_reb_tab', TAB); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('tr[data-go]').forEach(tr => tr.onclick = () => { TAB = tr.dataset.go; store.set('tsd_reb_tab', TAB); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('.filters button').forEach(b => b.onclick = () => { FILTER = b.dataset.f; store.set('tsd_reb_filter', FILTER); render(); });
+  if (TAB !== 'all') { const o = C.find(o => String(o.s.id) === TAB); wire(o.s, o.c); }
+}
+
+function overview(order){
+  const rows = order.filter(({m}) => FILTER === 'all' || (FILTER === 'act' ? m.action : FILTER === 'none' ? m.r.known && m.r.tr === 0 : true));
+  return `<div class="card scroll">
+    <div class="filters"><button data-f="all" class="${FILTER === 'all' ? 'on' : ''}">All suppliers (${order.length})</button><button data-f="act" class="${FILTER === 'act' ? 'on' : ''}">Worth acting on (${order.filter(o => o.m.action).length})</button><button data-f="none" class="${FILTER === 'none' ? 'on' : ''}">No rebate yet (${order.filter(o => o.m.r.known && o.m.r.tr === 0).length})</button></div>
+    <table class="ov"><tr><th>Supplier</th><th class="l">Where we are</th><th class="l" style="min-width:220px">Towards the next band</th><th>On course for</th><th>Rebate</th><th>Next band</th><th>Order cut-off</th></tr>
+    ${rows.map(({s, c, m}) => { const lo = N(tierAt(s.tiers, c.low).from), hi = m.nt ? N(m.nt.from) : c.low, f = hi > lo ? Math.min(1, (c.low - lo) / (hi - lo)) : 1;
+      return `<tr data-go="${s.id}" class="click"><td><span class="dot" style="background:${esc(s.colour || 'var(--accent)')}"></span> <b>${esc(s.supplier)}</b>${s.terms_note ? ' <span class="note" title="' + esc(s.terms_note) + '">ⓘ</span>' : ''}</td>
+        <td class="l"><span class="pill ${m.cls}">${esc(m.status)}</span></td>
+        <td class="l"><div class="mbar"><i style="width:${(f * 100).toFixed(1)}%;background:${esc(s.colour || 'var(--accent)')}"></i></div><div class="note">${gbpk(lo)} → ${m.nt ? gbpk(hi) + ' for ' + tierName(s, m.nt) : 'top band'}</div></td>
+        <td>${gbp(c.low)}</td>
+        <td>${m.r.known ? `<b class="good">${gbp(m.r.total)}</b><div class="note">${pct(m.r.total / (c.low || 1), 1)} of spend</div>` : '<span class="note">rates needed</span>'}</td>
+        <td>${m.nt ? `${gbp(m.gap)} more${m.r.known && m.gain ? `<div class="note">worth ${gbp(m.gain)}</div>` : ''}` : '–'}</td>
+        <td>${m.cut ? `<span class="pill p-info">${esc(new Date(m.cut).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</span>` : '<span class="note">–</span>'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="l note">Nothing here.</td></tr>'}
+    </table></div>`;
 }
 
 function countdown(at){
@@ -182,47 +247,49 @@ function supplierCard(s, c){
   const gain = nt ? rebateAt(s, N(nt.from)).total - r.total : 0;
   const yearEnd = c.curM >= 12;
   const cutoff = s.cutoff_at && new Date(s.cutoff_at) > new Date();
-  let status, cls;
-  if (!nt) { status = 'Top band'; cls = 'p-good'; }
-  else if (gap <= Math.max(5000, N(nt.from) * 0.03)) { status = `${gbpk(gap)} off ${pct(nt.rate)}`; cls = 'p-warn'; }
-  else if (r.tr === 0) { status = `${gbpk(gap)} short of any rebate`; cls = 'p-bad'; }
-  else { status = `In the ${pct(r.tr)} band`; cls = 'p-good'; }
-  const head = !nt ? `In the top band.`
-    : r.tr === 0 ? `On course for about <b>${gbp(c.low)}</b> this year, <b>${gbp(gap)}</b> short of the first band (${gbp(nt.from)} for ${pct(nt.rate)}). Reaching it would earn about <b>${gbp(gain)}</b>${gain > 0 && gap > 0 ? ` (${pct(gain / gap)} back on the extra spend)` : ''}.`
-    : `On course for about <b>${gbp(c.low)}</b>${c.maybe ? `–<b>${gbp(c.high)}</b>` : ''}, which is the <b>${pct(r.tr)}</b> band. <b>${gbp(gap)}</b> more gets the whole year to <b>${pct(nt.rate)}</b>: about <b>${gbp(gain)}</b> extra rebate${gap > 0 ? ` (${pct(gain / gap)} back on the extra spend)` : ''}.`;
+  const { status, cls } = summary(s, c);
+  const bandNow = tierName(s, tierAt(s.tiers, c.low));
+  const head = !r.known ? `On course for about <b>${gbp(c.low)}</b> this year.${nt ? ` The next tier starts at <b>${gbp(nt.from)}</b>, <b>${gbp(gap)}</b> away.` : ''} ${esc(s.terms_note || '')}`
+    : !nt ? `In the top band.`
+    : r.tr === 0 ? `On course for about <b>${gbp(c.low)}</b> this year, <b>${gbp(gap)}</b> short of the first band (${gbp(nt.from)} for ${tierName(s, nt)}). Reaching it would earn about <b>${gbp(gain)}</b>${gain > 0 && gap > 0 ? ` (${pct(gain / gap)} back on the extra spend)` : ''}.`
+    : `On course for about <b>${gbp(c.low)}</b>${c.maybe ? `–<b>${gbp(c.high)}</b>` : ''}, which is the <b>${bandNow}</b> band. <b>${gbp(gap)}</b> more gets ${nt.applies === 'band' ? 'spend above it' : 'the whole year'} to <b>${tierName(s, nt)}</b>: about <b>${gbp(gain)}</b> extra rebate${gap > 0 ? ` (${pct(gain / gap)} back on the extra spend)` : ''}.`;
   const growthLine = !N(s.growth_target) ? '' : r.gr > 0
     ? `Growth rebate <b>${pct(r.gr)}</b> secured (${pct(c.low / N(s.growth_target))} of the ${gbp(s.growth_target)} target)${ng ? `; ${gbp(ng.at - c.low)} more lifts it to ${pct(ng.rate)}` : ''}.`
     : `No growth rebate yet: ${pct(c.low / N(s.growth_target))} of the ${gbp(s.growth_target)} target${ng ? `, ${gbp(ng.at - c.low)} short of ${pct(ng.rate)} (needs ${pct(ng.pct)})` : ''}.`;
+  const bonusLine = (s.bonuses || []).map(b => b.type === 'flat' ? `${esc(b.label)}: ${c.low >= N(b.from) ? `<b class="good">${gbp(b.amount)} secured</b>` : `${gbp(N(b.from) - c.low)} short of ${gbp(b.amount)}`}.`
+    : b.type === 'subset' ? `${esc(b.label)}: ${gbp(c.watch)} so far${c.watch >= N(b.threshold) ? ' <b class="good">✓</b>' : `, ${gbp(N(b.threshold) - c.watch)} short`}.` : '').join(' ');
   const risk = s.paid && c.paid > r.turnover + 1 ? `<div class="callout urgent"><b>Clawback risk:</b> ${gbp(c.paid)} has been paid on projections, but the year is heading for ${gbp(r.turnover)} of turnover rebate. Unless more is bought, the year-end payment will be ${gbp(r.turnover - c.paid)}.</div>` : '';
   return `<section class="sup" data-id="${s.id}">
     <div class="suphead"><div><div class="supname"><span class="dot" style="background:${esc(s.colour || 'var(--accent)')}"></span>${esc(s.supplier)} <span class="pill ${cls}" style="font-family:var(--body);letter-spacing:0">${status}</span></div></div>
       ${cutoff ? `<div class="pill p-info" title="${esc(s.cutoff_note || '')}">Order by ${esc(new Date(s.cutoff_at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))} · ${countdown(s.cutoff_at)} left</div>` : ''}</div>
-    <div class="headline">${head} ${growthLine}</div>
+    <div class="headline">${head} ${growthLine} ${bonusLine}</div>
+    ${s.terms_note && r.known ? `<div class="callout watch">${esc(s.terms_note)}</div>` : ''}
     ${risk}
     ${ladder(s, c)}
     <div class="grid4">
       <div class="mini"><div class="k">Invoiced so far</div><div class="v">${gbp(c.agreed)}</div><div class="s">${c.months.some(m => m.theirs != null) ? `${s.supplier}'s figures to ${MON[Math.max(...c.months.filter(m => m.theirs != null).map(m => m.m)) - 1]}, then Xero` : 'from Xero'}</div></div>
       <div class="mini"><div class="k">On order, not invoiced</div><div class="v">${gbp(c.sure + c.maybe)}</div><div class="s">${c.pipe.filter(p => !p.stale).length} Cin7 POs${c.maybe ? ` · ${gbp(c.maybe)} may be partly invoiced already` : ''}</div></div>
-      <div class="mini"><div class="k">Rebate on course</div><div class="v good">${gbp(r.total)}</div><div class="s">${gbp(r.turnover)} turnover (${pct(r.tr)}) + ${gbp(r.growth)} growth (${pct(r.gr)})${rHi.total > r.total + 1 ? ` · up to ${gbp(rHi.total)}` : ''}</div></div>
+      <div class="mini"><div class="k">Rebate on course</div>${r.known ? `<div class="v good">${gbp(r.total)}</div><div class="s">${gbp(r.turnover)} band (${bandNow})${N(s.growth_target) ? ` + ${gbp(r.growth)} growth (${pct(r.gr)})` : ''}${r.bonus ? ` + ${gbp(r.bonus)} bonus` : ''}${rHi.total > r.total + 1 ? ` · up to ${gbp(rHi.total)}` : ''}</div>` : `<div class="v">?</div><div class="s">needs ${esc(s.supplier)}'s % for each tier</div>`}</div>
       <div class="mini"><div class="k">Paid so far / to come</div><div class="v">${gbp(c.paid)}</div><div class="s"><b class="${r.total - c.paid >= 0 ? 'good' : 'bad'}">${gbp(r.total - c.paid)}</b> still to come${(s.paid||[]).length ? ` · ${(s.paid||[]).map(p => `Q${p.q} ${gbp(p.amount)}`).join(', ')}` : ''}</div></div>
     </div>
-    ${nt ? `<div class="card" style="background:var(--panel2);border:0"><h3>What if we buy more ${esc(s.supplier)} ${yearEnd ? 'before the cut-off' : 'this year'}?</h3>
+    ${nt && r.known ? `<div class="card" style="background:var(--panel2);border:0"><h3>What if we buy more ${esc(s.supplier)} ${yearEnd && s.cutoff_at ? 'before the cut-off' : 'this year'}?</h3>
       <div class="whatif"><input type="range" min="0" max="${Math.ceil(Math.max(gap * 1.6, 5000) / 500) * 500}" step="250" value="${N(extra[s.id])}" data-wi="${s.id}">
         <div class="amt" id="wia-${s.id}">${gbp(N(extra[s.id]))}</div>
         <div class="quick">${[...new Set([Math.ceil(gap / 100) * 100, Math.ceil((gap + 1000) / 500) * 500, Math.ceil((gap * 1.25) / 500) * 500])].filter(v => v > 0).sort((a, b) => a - b).map(v => `<button data-q="${s.id}" data-v="${v}">${gbp(v)}</button>`).join('')}</div>
         <div class="res" id="wir-${s.id}"></div></div>
       <div class="note">Only worth it for stock that will sell anyway. Every £1,000 of stock bought early ties up cash until it sells.</div></div>` : ''}
-    ${c.watch ? `<div class="callout watch">${esc(s.watch_note || '')} <b>${gbp(c.watch)}</b> so far this year.</div>` : ''}
+    ${c.watch && s.watch_note ? `<div class="callout watch">${esc(s.watch_note || '')} <b>${gbp(c.watch)}</b> so far this year.</div>` : ''}
     <div class="row2">
       <div class="card" style="background:var(--panel2);border:0"><h3>Month by month</h3>${monthChart(s, c)}
         <div class="legend"><span><i style="background:${esc(s.colour || 'var(--accent)')}"></i>Invoiced (counts)</span><span><i style="background:repeating-linear-gradient(45deg,${esc(s.colour || '#999')} 0 3px,transparent 3px 6px);border:1px solid ${esc(s.colour || '#999')}"></i>On order</span><span><i style="background:transparent;border-top:2px solid var(--ink);height:0;vertical-align:4px"></i>Running total</span></div></div>
-      <div class="card scroll" style="background:var(--panel2);border:0"><h3>Our figures vs ${esc(s.supplier)}'s</h3>
-        <table><tr><th>Month</th><th>${esc(s.supplier)}</th><th>Xero</th><th>Diff</th></tr>
+      <div class="card scroll" style="background:var(--panel2);border:0">${(() => { s._hasTheirs = c.months.some(m => m.theirs != null); return ''; })()}<h3>${s._hasTheirs || c.cps.length ? `Our figures vs ${esc(s.supplier)}'s` : 'Spend by month (Xero)'}</h3>
+        <table><tr><th>Month</th><th>${s._hasTheirs || c.cps.length ? esc(s.supplier) : ''}</th><th>Xero</th><th>${s._hasTheirs || c.cps.length ? 'Diff' : ''}</th></tr>
         ${c.months.filter(m => !m.future || m.counted).map(m => { const d = m.theirs == null ? null : m.counted - m.theirs;
-          return `<tr><td>${MON[m.m-1]}${m.current ? ' (so far)' : ''}</td><td>${m.theirs == null ? '<span class="note">not sent yet</span>' : gbp(m.theirs)}</td><td>${gbp(m.counted)}</td>
+          return `<tr><td>${MON[m.m-1]}${m.current ? ' (so far)' : ''}</td><td>${m.theirs == null ? (s._hasTheirs ? '<span class="note">not sent yet</span>' : '') : gbp(m.theirs)}</td><td>${gbp(m.counted)}</td>
             <td>${d == null ? '' : Math.abs(d) < 5 ? '<span class="ok">✓</span>' : `<span class="${d < 0 ? 'bad' : 'warnt'}">${d > 0 ? '+' : '−'}${gbp(Math.abs(d)).replace(/^−?/, '')}</span>`}</td></tr>`; }).join('')}
-        <tr class="tot"><td>Total</td><td>${gbp(c.months.reduce((t, m) => t + N(m.theirs), 0))}</td><td>${gbp(c.invoiced)}</td><td></td></tr></table>
-        <div class="note" style="margin-top:6px">Goods only: carriage and prompt-payment discounts don't count, returns do. Small differences are usually an invoice dated either side of a month end.</div></div>
+        <tr class="tot"><td>Total</td><td>${c.months.some(m => m.theirs != null) ? gbp(c.months.reduce((t, m) => t + N(m.theirs), 0)) : ''}</td><td>${gbp(c.invoiced)}</td><td></td></tr>
+        ${c.cps.map(k => { const d = k.ours - N(k.amount); return `<tr><td class="l" colspan="1">To ${new Date(k.to + 'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}<div class="note">${esc(k.note || '')}</div></td><td>${gbp(k.amount)}</td><td>${gbp(k.ours)}</td><td>${Math.abs(d) < 5 ? '<span class="ok">✓</span>' : `<span class="${d < 0 ? 'bad' : 'warnt'}">${d > 0 ? '+' : '−'}${gbp(Math.abs(d)).replace(/^−?/, '')}</span>`}</td></tr>`; }).join('')}</table>
+        <div class="note" style="margin-top:6px">Goods only: carriage${s.discounts_reduce ? '' : ' and prompt-payment discounts'} don't count, returns do. Small differences are usually an invoice dated either side of a month end${c.cps.length ? '; year-to-date checks compare whole months, so a mid-month figure will look short' : ''}.</div></div>
     </div>
     <details><summary>On order (${c.pipe.length}) and the rules</summary>
       <div class="row2">
@@ -231,7 +298,7 @@ function supplierCard(s, c){
         </table></div>
         <div class="card" style="background:var(--panel2);border:0"><div class="note" style="font-size:13px">${esc(s.notes || '')}</div>
           <table style="margin-top:8px"><tr><th>Spend from</th><th>Band</th><th>Rebate at that spend</th></tr>
-          ${s.tiers.filter(t => N(t.from) <= Math.max(c.high, N((nextTier(s.tiers, c.high) || {}).from)) + 1).map(t => `<tr style="${rateFor(s.tiers, c.low) === N(t.rate) ? 'font-weight:700' : ''}"><td>${gbp(t.from)}</td><td>${pct(t.rate)}</td><td>${gbp(N(t.from) * N(t.rate))}</td></tr>`).join('')}</table>
+          ${s.tiers.filter(t => N(t.from) <= Math.max(c.high, N((nextTier(s.tiers, c.high) || {}).from)) + 1).map(t => `<tr style="${tierAt(s.tiers, c.low) === t ? 'font-weight:700' : ''}"><td>${gbp(t.from)}</td><td>${tierName(s, t)}${t.applies === 'band' ? ' <span class="note">(on this band only)</span>' : ''}</td><td>${r.known ? gbp(turnoverAt(s.tiers, N(t.from))) : '–'}</td></tr>`).join('')}</table>
           ${N(s.growth_target) ? `<div class="note" style="margin-top:8px">Growth target ${gbp(s.growth_target)}: ${(s.growth_bands || []).map(b => `${pct(b.rate)} from ${pct(b.pct)} (${gbp(N(s.growth_target) * N(b.pct))})`).join(', ')}. Paid annually.</div>` : ''}</div>
       </div></details>
   </section>`;
@@ -241,14 +308,14 @@ function supplierCard(s, c){
 function ladder(s, c){
   const nt = nextTier(s.tiers, c.high), nt2 = nt ? nextTier(s.tiers, N(nt.from)) : null;
   const max = Math.max(c.high, N((nt2 || nt || {}).from) || c.high * 1.15, N(s.growth_target) * 1.15) * 1.04;
-  const W = 1000, H = 116, P = 14, y0 = 34, bh = 30, X = v => P + (Math.min(v, max) / max) * (W - 2 * P);
+  const W = 1000, H = N(s.growth_target) ? 116 : 78, P = 14, y0 = 34, bh = 30, X = v => P + (Math.min(v, max) / max) * (W - 2 * P);
   const col = s.colour || '#EED107';
   let g = `<defs><pattern id="st${s.id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="${col}"/></pattern></defs>`;
   // band backgrounds
   const tiers = s.tiers.filter(t => N(t.from) < max);
   tiers.forEach((t, i) => { const a = X(N(t.from)), b = X(i + 1 < tiers.length ? N(tiers[i+1].from) : max);
     g += `<rect x="${a}" y="${y0}" width="${b - a}" height="${bh}" fill="${i % 2 ? 'var(--panel)' : 'var(--line)'}" opacity=".55"/>
-      <text x="${(a + b) / 2}" y="${y0 + bh / 2 + 4}" text-anchor="middle" style="font-weight:700;fill:var(--muted)">${pct(t.rate)}</text>`;
+      <text x="${(a + b) / 2}" y="${y0 + bh / 2 + 4}" text-anchor="middle" style="font-weight:700;fill:var(--muted)">${N(t.from) > 0 || s.rates_known !== false ? tierName(s, t) : ''}</text>`;
     if (N(t.from) > 0) g += `<line x1="${a}" x2="${a}" y1="${y0 - 6}" y2="${y0 + bh + 6}" stroke="var(--ink)" stroke-width="1.5"/><text x="${a}" y="${y0 - 10}" text-anchor="middle" style="fill:var(--ink);font-weight:700">${gbpk(N(t.from))}</text>`; });
   // spend
   g += `<rect x="${X(0)}" y="${y0 + 5}" width="${X(c.agreed) - X(0)}" height="${bh - 10}" fill="${col}" rx="3"><title>Invoiced ${gbp(c.agreed)}</title></rect>`;
@@ -280,7 +347,7 @@ function monthChart(s, c){
   const bw = (W - P.l - P.r) / 12, yB = v => H - P.b - (v / maxBar) * (H - P.t - P.b), yC = v => H - P.b - (v / cumMax) * (H - P.t - P.b);
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = maxBar * i / 4; g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yB(v)}" y2="${yB(v)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${yB(v) + 4}" text-anchor="end">${gbpk(v)}</text>`; }
-  s.tiers.filter(t => N(t.from) > 0 && N(t.from) <= cumMax).forEach(t => { g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yC(N(t.from))}" y2="${yC(N(t.from))}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W - P.r + 4}" y="${yC(N(t.from)) + 4}">${pct(t.rate)} ${gbpk(N(t.from))}</text>`; });
+  s.tiers.filter(t => N(t.from) > 0 && N(t.from) <= cumMax).forEach(t => { g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yC(N(t.from))}" y2="${yC(N(t.from))}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W - P.r + 4}" y="${yC(N(t.from)) + 4}">${tierName(s, t)} ${gbpk(N(t.from))}</text>`; });
   c.months.forEach((m, i) => { const x = P.l + i * bw + bw * .18, w = bw * .64, base = m.theirs != null ? m.theirs : m.counted;
     if (base) g += `<rect x="${x}" y="${yB(base)}" width="${w}" height="${yB(0) - yB(base)}" fill="${col}" rx="2"><title>${MON[m.m-1]}: ${gbp(base)}</title></rect>`;
     if (m.current && pipeM) g += `<rect x="${x}" y="${yB(base + pipeM)}" width="${w}" height="${yB(base) - yB(base + pipeM)}" fill="url(#sm${s.id})" stroke="${col}" rx="2"><title>On order ${gbp(pipeM)}</title></rect>`;
@@ -312,7 +379,7 @@ TSDAuth.mount(t => { token = t; start(); });
 </script>
 <script>
 (function(){
-  const BUILD = '20261215001';
+  const BUILD = '20261215002';
   let newer = false;
   async function check(){
     try {
