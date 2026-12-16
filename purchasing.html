@@ -571,18 +571,47 @@ function boMatches(b){
 }
 function renderBackorders(){
   const list = M.backorders.filter(boMatches);
+  const shown = boFilter === 'direct' && hasDirect() ? directList().length : list.length;
   const f = (id, label) => `<button class="btn ${boFilter===id?'on':''}" onclick="boFilter='${id}';render()">${label}</button>`;
   const owners = [...new Set(M.backorders.map(b => b.owner).filter(o => o && o !== me?.name))].sort();
   const w = (id, label) => { const n = M.backorders.filter(b => id === 'all' ? true : id === 'mine' ? b.owner === me?.name : id === 'nobody' ? !b.owner : b.owner === id.slice(2)).length;
     return `<button class="btn ${boWho===id?'on':''}" onclick="boWho='${esc(id)}';store.set('tsd_bo_who',boWho);render()">${label} <span class="muted">${n}</span></button>`; };
   return `<div class="bolay"><div>
     <div class="filters"><span class="lab">Who's on it</span>${w('all','Everyone')}${w('mine','Mine')}${owners.map(o => w('p:' + o, esc(o) + "'s")).join('')}${w('nobody','Nobody yet')}</div>
-    <div class="filters"><span class="lab">Show</span>${f('due','Needs a look')}${f('notrung','Not rung yet')}${f('rung','Rung')}${f('in','Stock in')}${f('nopo','No PO')}${f('over','PO overdue')}${f('noupdate','Customer not updated 7d+')}${f('snoozed','Snoozed')}${f('all','All')}
+    <div class="filters"><span class="lab">Show</span>${f('due','Needs a look')}${f('notrung','Not rung yet')}${f('rung','Rung')}${f('in','Stock in')}${f('nopo','No PO')}${f('over','PO overdue')}${f('noupdate','Customer not updated 7d+')}${f('snoozed','Snoozed')}${f('all','All')}${hasDirect() ? f('direct', `Going direct <span class="muted">${(M.direct || []).length}</span>`) : ''}
     <input class="txt" placeholder="Search order, customer, SKU, supplier" value="${esc(boSearch)}" oninput="boSearch=this.value;clearTimeout(window._bs);window._bs=setTimeout(()=>{render();const i=document.querySelector('.filters input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)" style="min-width:280px">
-    <span class="muted">${list.length} order${list.length===1?'':'s'}</span></div>
+    <span class="muted">${shown} order${shown===1?'':'s'}</span></div>
     ${SVC() ? '' : `<div class="filters"><span class="lab">Force an order on</span><input class="txt" id="pinSo" placeholder="SO-06442" style="width:130px" onkeydown="if(event.key==='Enter')pinOrder()"><button class="btn go" onclick="pinOrder()">Add to list</button><span class="muted">Pulls it from Cin7 if the system hasn't got it, whatever state it's in.</span></div>`}
-    <div class="sec">${list.length ? boTable(list, false) : '<div class="empty">Nothing here.</div>'}</div></div>
+    <div class="sec">${boFilter === 'direct' && hasDirect() ? directTable() : list.length ? boTable(list, false) : '<div class="empty">Nothing here.</div>'}</div></div>
     ${ringBox(false)}</div>`;
+}
+
+// ---------- going direct (16 Dec, Toby): supplier delivers straight to the customer, so it isn't a backorder for us to send ----------
+// Marked orders leave the Backorders list, its counts, the dispatch board and the morning email. They stay under the "Going direct" filter
+// until they're finished in Cin7. The button only shows once the database side is in (M.direct comes back with the main view).
+const hasDirect = () => Array.isArray(M?.direct);
+function directList(){
+  const q = boSearch.toLowerCase();
+  return (M.direct || []).filter(d => !q || [d.no, d.customer, d.po].some(x => String(x || '').toLowerCase().includes(q)));
+}
+function directTable(){
+  const list = directList();
+  if (!list.length) return '<div class="empty">No open orders are marked as going direct.</div>';
+  return `<table><thead><tr><th>Order</th><th>Customer</th><th>Status in Cin7</th><th>Why it's here</th><th></th></tr></thead><tbody>
+    ${list.map(d => `<tr><td><b>${soLink(d.no)}</b><div class="muted">${dmy(d.order_date)}</div></td><td>${esc(d.customer)}</td>
+      <td>${esc(String(d.status || '').toLowerCase())}<div class="muted">${esc(String(d.ship_status || '').toLowerCase())}</div></td>
+      <td>${esc(d.reason || '')}${d.po ? `<div class="muted">${esc(d.po)}</div>` : ''}</td>
+      <td>${d.by_hand && !SVC() ? `<button class="btn sm" onclick="setDirect('${d.id}','${esc(d.no)}',false)">Put back on Backorders</button>` : ''}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+async function setDirect(id, no, on){
+  if (on && !confirm(`Mark ${no} as going direct?\n\nThe whole order comes off Backorders and the dispatch board. Only do this if everything left on it is coming straight from the supplier.`)) return;
+  try {
+    const r = await fetch(API.replace('/purchasing', '/bo_direct'), {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token}, body: JSON.stringify({ref:id, on})});
+    if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); return; }
+    const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
+    toast(on ? `${no} marked as going direct` : `${no} is back on Backorders`); await refresh();
+  } catch(x){ toast(x.message); }
 }
 
 // ---------- new backorders: ring the customer ----------
@@ -647,6 +676,7 @@ function boTable(list, compact){
         ${b.owner === me?.name ? `<button class="btn sm" onclick="boContact('${b.id}','unclaim','${esc(b.no)}')">Let go</button>` : `<button class="btn sm" onclick="boContact('${b.id}','claim','${esc(b.no)}')">${b.owner ? 'Take over' : 'Mine'}</button>`}
         ${b.contacted_at ? `<button class="btn sm" onclick="custUpdated('${b.id}')">Customer updated</button>` : `<button class="btn sm go" onclick="boContact('${b.id}','contacted','${esc(b.no)}')">Rang them</button>`}
         <button class="btn sm" onclick="addNote('${b.id}','${esc(b.no)}')">Note</button>
+        ${SVC() || !hasDirect() ? '' : `<button class="btn sm" title="The supplier is delivering this straight to the customer" onclick="setDirect('${b.id}','${esc(b.no)}',true)">Going direct</button>`}
         ${SVC() || !(b.forced || b.pinned) ? '' : `<button class="btn sm" onclick="unpinOrder('${b.id}','${esc(b.no)}')">Take off list</button>`}</div></td>`}</tr>
       ${open && !compact ? `<tr class="detail"><td colspan="6">${boDetail(b)}</td></tr>` : ''}`;
   }).join('')}</tbody></table>`;
