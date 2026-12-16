@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Return an order · Tiling Supplies Direct</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Customer returns form (16 Dec 2026, Denver). Public page, no login: the customer proves it's their order with the order number plus the
+   email address or delivery postcode on it. Policy comes from claude/returns-portal-spec.md: 0-14 days free, 15-30 days 20% restocking fee,
+   over 30 days we review it. Every return needs approval first. */
+:root{ --bg:#F4F4F2; --panel:#FFFFFF; --ink:#1E1F1F; --muted:#666A6A; --line:#DADAD6; --accent:#EED107; --on-accent:#151617; --bad:#B3261E; --good:#1E7A3C; --warn-bg:#FFF6D6; --body:Barlow,'Segoe UI',Arial,sans-serif; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#1F2020; --panel:#2B2C2C; --ink:#F2F2F0; --muted:#B0B3B3; --line:#454747; --bad:#FF8A7E; --good:#7DDB98; --warn-bg:#3B3720; color-scheme:dark; } }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+.wrap{max-width:680px;margin:0 auto;padding:20px max(16px, env(safe-area-inset-left, 0px)) 40px max(16px, env(safe-area-inset-right, 0px))}
+header{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+header img{height:46px;background:#fff;border-radius:6px;padding:3px}
+h1{margin:0;font-size:26px;line-height:1.15}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:inherit;font-size:16px}
+textarea{min-height:90px;resize:vertical}
+.hint{color:var(--muted);font-size:14px}
+.btn{background:var(--accent);color:var(--on-accent);border:0;border-radius:10px;padding:12px 20px;font-weight:700;font-size:16px;cursor:pointer;margin-top:16px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.err{color:var(--bad);font-weight:600;margin-top:10px;min-height:0}
+.line{display:grid;grid-template-columns:1fr 84px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line .nm{min-width:0;overflow-wrap:anywhere} .line .sk{color:var(--muted);font-size:13px}
+.line input{text-align:center;padding:8px}
+.box{background:var(--warn-bg);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:15px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:500}
+.chk input{width:20px;height:20px;margin-top:3px;flex:none}
+details{margin-top:8px} summary{cursor:pointer;color:var(--muted);font-size:14px}
+.done h2{margin:0 0 6px}
+.rtn{font-size:30px;font-weight:700;letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="email-logo.png" alt="Tiling Supplies Direct"><h1>Return an order</h1></header>
+
+<div id="s1" class="card">
+  <p style="margin-top:0">Tell us which order you'd like to return something from. We'll check it's yours, then you can choose the items.</p>
+  <label for="ord">Order number</label>
+  <input id="ord" autocomplete="off" placeholder="e.g. 163615 or SO-13067">
+  <label for="ver">Email address or delivery postcode on the order</label>
+  <input id="ver" autocomplete="email" placeholder="you@example.com or SN15 1AB">
+  <div class="err" id="e1"></div>
+  <button class="btn" id="go1">Find my order</button>
+  <details><summary>Our returns policy in short</summary>
+    <ul class="hint">
+      <li>Every return needs approving first. Please don't send anything back until you've had our approval email.</li>
+      <li>Requests within 14 days of delivery: no restocking fee.</li>
+      <li>Between 15 and 30 days: a 20% restocking fee applies.</li>
+      <li>Over 30 days: we'll look at it, but we may not be able to accept it.</li>
+      <li>You pay the carriage to send the goods back. We refund once they're back with us and checked.</li>
+    </ul></details>
+</div>
+
+<div id="s2" class="card" style="display:none">
+  <div id="info"></div>
+  <div id="lines"></div>
+  <label for="reason">Why are you returning it?</label>
+  <select id="reason"></select>
+  <label for="det">Tell us a bit more (optional)</label>
+  <textarea id="det" placeholder="For example what's wrong, or what arrived instead"></textarea>
+  <label for="nm">Your name</label>
+  <input id="nm" autocomplete="name">
+  <label for="ph">Phone number (optional)</label>
+  <input id="ph" autocomplete="tel">
+  <div id="fee"></div>
+  <label class="chk"><input type="checkbox" id="terms"><span>I've read and accept the returns policy above, and I understand that I must wait for approval before sending anything back.</span></label>
+  <div class="err" id="e2"></div>
+  <button class="btn" id="go2">Send my return request</button>
+</div>
+
+<div id="s3" class="card done" style="display:none">
+  <h2>Thanks, we've got it</h2>
+  <div class="rtn" id="rtn"></div>
+  <p>We've received your return request. Our team will review it and email you once it's approved.</p>
+  <p><b>Please don't send anything back until you've received that email</b>, as we can't accept returns that haven't been approved.</p>
+  <p class="hint">We've sent you a confirmation email too. If it hasn't arrived in a few minutes, check your junk folder.</p>
+</div>
+</div>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/returns';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ORDER = null, AUTH = null;
+async function post(body){
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json().catch(() => ({ ok: false, error: 'Something went wrong. Please try again.' }));
+}
+const prm = new URLSearchParams(location.search);
+if (prm.get('order')) $('ord').value = prm.get('order');
+
+$('go1').onclick = async () => {
+  $('e1').textContent = ''; const b = $('go1'); b.disabled = true;
+  const j = await post({ action: 'lookup', order: $('ord').value, verify: $('ver').value });
+  b.disabled = false;
+  if (!j.ok) { $('e1').textContent = j.error || 'We couldn\'t find that order.'; return; }
+  ORDER = j; AUTH = { order: $('ord').value, verify: $('ver').value };
+  if (!j.shipped) { $('e1').textContent = 'That order hasn\'t been sent out yet. If you want to change or cancel it, please contact us on 01249 464000.'; return; }
+  $('s1').style.display = 'none'; $('s2').style.display = 'block';
+  $('info').innerHTML = `<p style="margin-top:0"><b>Order ${esc(j.order)}</b>. Choose the items you'd like to return and how many.</p>`;
+  $('lines').innerHTML = j.lines.map((l, i) => l.available > 0
+    ? `<div class="line"><div class="nm">${esc(l.name)}<div class="sk">${esc(l.sku)} · ordered ${l.qty}${l.available < l.qty ? ' · ' + l.available + ' left to return' : ''}</div></div><input type="number" min="0" max="${l.available}" value="0" data-pid="${esc(l.pid)}" aria-label="Quantity to return"></div>`
+    : `<div class="line"><div class="nm">${esc(l.name)}<div class="sk">Already part of another return request</div></div><div></div></div>`).join('');
+  $('reason').innerHTML = '<option value="">Choose a reason</option>' + Object.entries(j.reasons).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('nm').value = j.customer || '';
+  const fee = $('fee');
+  if (j.needs_review) fee.innerHTML = `<div class="box"><b>This order was delivered more than 30 days ago</b>, which is well outside our returns policy. Our team will look at your request and reply, but we may not be able to accept it.</div>`;
+  else if (j.fee_pct) fee.innerHTML = `<div class="box">This order was delivered more than 14 days ago, so a <b>${j.fee_pct}% restocking fee</b> applies to the refund. If the goods were damaged, faulty or not what you ordered, we'll waive it.</div>`;
+  else fee.innerHTML = `<div class="box">This order is within 14 days of delivery, so there's <b>no restocking fee</b>. You pay the carriage to send the goods back.</div>`;
+};
+
+$('go2').onclick = async () => {
+  $('e2').textContent = '';
+  const lines = [...document.querySelectorAll('#lines input')].map(i => ({ pid: i.dataset.pid, qty: Number(i.value) })).filter(l => l.qty > 0);
+  if (!lines.length) return $('e2').textContent = 'Please enter how many of at least one item you want to return.';
+  if (!$('reason').value) return $('e2').textContent = 'Please choose a reason.';
+  if (!$('terms').checked) return $('e2').textContent = 'Please tick to accept the returns policy.';
+  const b = $('go2'); b.disabled = true;
+  const j = await post({ action: 'submit', ...AUTH, lines, reason: $('reason').value, details: $('det').value, name: $('nm').value, phone: $('ph').value, terms: true });
+  b.disabled = false;
+  if (!j.ok) return $('e2').textContent = j.error || 'Something went wrong. Please try again.';
+  $('s2').style.display = 'none'; $('s3').style.display = 'block'; $('rtn').textContent = j.rtn; window.scrollTo(0, 0);
+};
+</script>
+</body>
+</html>

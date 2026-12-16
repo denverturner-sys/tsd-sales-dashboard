@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Returns · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Returns (16 Dec 2026, Denver): the staff side of the returns portal. Sarita owns the queue day to day; admins can also use it.
+   Slice 1: list, detail, Approve / Decline / More info / Goods received / Close, notes. The refund and credit note are still done by hand
+   (a Woo refund already makes Cin7 raise the credit note, so the portal must not raise a second one). The API enforces who can see this. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF; --warn:#E9C46A;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select,textarea{font-family:inherit;font-size:15px}
+.wrap{padding:16px 20px 28px;max-width:1400px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px;min-width:0}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.p-good{background:var(--tint-good,rgba(125,219,152,.18));color:var(--good)}
+.p-bad{background:var(--tint-bad,rgba(255,122,107,.18));color:var(--bad)}
+.p-warn{background:var(--tint-warn,rgba(233,196,106,.18));color:var(--warn)}
+.p-info{background:var(--tint-info,rgba(142,197,255,.18));color:var(--blue)}
+.p-mute{background:var(--panel2);color:var(--muted)}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.go{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.btn.no{color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;align-items:center}
+.filters button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px}
+.filters button.on{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.filters input{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-width:220px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700}
+tr.row{cursor:pointer} tr.row:hover td{background:var(--panel2)}
+td.n{white-space:nowrap}
+.scroll{overflow-x:auto}
+.k{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.facts{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:14px}
+textarea,input.f,select.f{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:80px;resize:vertical}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ev{font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)} .ev .t{color:var(--muted)}
+.warnbox{background:var(--tint-warn,rgba(233,196,106,.14));border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin-bottom:12px}
+#msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+#err{color:var(--bad);min-height:20px;margin-bottom:8px}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none"><div id="msg">Loading…</div></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/returns';
+const mem = {};
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } }
+};
+let token = store.get('tsd_me_token'), LIST = null, DET = null, FILTER = 'open', Q = '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = d => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const gbp = n => '£' + Number(n || 0).toFixed(2);
+const ST = { requested: ['Requested', 'p-warn'], approved: ['Approved', 'p-info'], more_info: ['More info needed', 'p-mute'], goods_received: ['Goods received', 'p-info'],
+  refunded: ['Refunded', 'p-good'], closed: ['Closed', 'p-good'], declined: ['Declined', 'p-bad'] };
+const OPEN = ['requested', 'approved', 'more_info', 'goods_received'];
+const OURFAULT = ['damaged', 'wrong_received', 'faulty', 'missing'];
+
+function showLogin(msg){ document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; loadList(); }
+async function call(path, opt){
+  const r = await fetch(API + path, Object.assign({ headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, cache: 'no-store' }, opt || {}));
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json(); if (j.error) throw new Error(j.error); return j;
+}
+async function loadList(){
+  try { LIST = await call(''); DET = null; render(); }
+  catch (x) { if (x.message !== 'login') document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
+}
+async function openRet(id){
+  try { DET = await call('?id=' + id); render(); window.scrollTo(0, 0); } catch (x) { document.getElementById('err') && (document.getElementById('err').textContent = x.message); }
+}
+async function act(action){
+  const note = (document.getElementById('note') || {}).value || '';
+  const feeEl = document.getElementById('fee');
+  const body = { action, id: DET.return.id, note: note.trim() || null };
+  if (action === 'approve' && feeEl && feeEl.value !== '') body.fee_pct = Number(feeEl.value);
+  const btns = document.querySelectorAll('.acts button'); btns.forEach(b => b.disabled = true);
+  try {
+    const j = await call('', { method: 'POST', body: JSON.stringify(body) });
+    await openRet(DET.return.id);
+    if (j.email_sent === false) document.getElementById('err').textContent = 'Saved, but the email to the customer failed to send. Please email them from your own mailbox.';
+  } catch (x) { document.getElementById('err').textContent = x.message; btns.forEach(b => b.disabled = false); }
+}
+
+function render(){
+  const app = document.getElementById('app');
+  if (DET) return renderDet(app);
+  const rows = LIST.returns.filter(r => (FILTER === 'open' ? OPEN.includes(r.status) : FILTER === 'all' ? true : FILTER === 'review' ? r.needs_review && OPEN.includes(r.status) : FILTER === 'fault' ? OURFAULT.includes(r.reason) && OPEN.includes(r.status) : r.status === FILTER))
+    .filter(r => !Q || (r.rtn_number + ' ' + r.order_number + ' ' + (r.customer_name || '') + ' ' + r.customer_email).toLowerCase().includes(Q));
+  const cnt = k => LIST.returns.filter(r => r.status === k).length;
+  const F = [['open', 'Open'], ['requested', 'Requested (' + cnt('requested') + ')'], ['review', 'Over 30 days'], ['fault', 'Possibly our fault'], ['approved', 'Approved'], ['goods_received', 'Goods received'], ['all', 'All']];
+  app.innerHTML = `<header><div><div class="title">Returns</div><div class="sub">Customer return requests. Nothing is refunded from here yet: do the refund in Woo/Stripe as now, and mark it closed.</div></div></header>
+  <div class="card"><div class="filters">${F.map(([k, l]) => `<button class="${FILTER === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}<input id="q" placeholder="Search RTN, order, name, email" value="${esc(Q)}"></div>
+  <div class="scroll"><table><tr><th>RTN</th><th>Order</th><th>Customer</th><th>Reason</th><th>Days</th><th>Value</th><th>Status</th><th>Received</th></tr>
+  ${rows.map(r => `<tr class="row" data-id="${r.id}"><td class="n"><b>${esc(r.rtn_number)}</b></td><td class="n">${esc(r.order_number)}</td><td>${esc(r.customer_name)}<div class="sub">${esc(r.customer_email)}</div></td>
+    <td>${esc(LIST.reasons[r.reason] || r.reason)}${OURFAULT.includes(r.reason) ? ' <span class="pill p-warn">ours?</span>' : ''}</td>
+    <td class="n">${r.days_since_delivery == null ? '?' : r.days_since_delivery}${r.needs_review ? ' <span class="pill p-bad">30+</span>' : ''}</td><td class="n">${gbp(r.value)}</td>
+    <td><span class="pill ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td class="n">${fmt(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Nothing here.</td></tr>'}</table></div></div>`;
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; render(); });
+  app.querySelectorAll('tr.row').forEach(t => t.onclick = () => openRet(t.dataset.id));
+  const q = document.getElementById('q'); q.oninput = () => { Q = q.value.trim().toLowerCase(); const p = q.selectionStart; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p); };
+}
+
+function renderDet(app){
+  const r = DET.return, s = DET.sale || {}, sh = DET.shipment, open = OPEN.includes(r.status);
+  const gross = DET.lines.reduce((a, l) => a + Number(l.qty_return) * Number(l.unit_price || 0), 0);
+  app.innerHTML = `<header><div><div class="title">${esc(r.rtn_number)} <span class="pill ${ST[r.status][1]}" style="vertical-align:middle">${ST[r.status][0]}</span></div>
+    <div class="sub">${esc(r.customer_name)} · ${esc(r.customer_email)}${r.phone ? ' · ' + esc(r.phone) : ''}</div></div><button class="btn" id="back">← All returns</button></header>
+  <div id="err"></div>
+  ${r.needs_review ? '<div class="warnbox"><b>Over 30 days since delivery.</b> This is outside the returns policy, so it needs a decision from you.</div>' : ''}
+  ${OURFAULT.includes(r.reason) ? '<div class="warnbox"><b>Reason suggests it could be our fault.</b> Check for photos or details, and consider waiving the restocking fee and refunding the carriage.</div>' : ''}
+  <div class="grid2"><div>
+    <div class="card"><div class="k">Items to return</div>
+      <table><tr><th>SKU</th><th>Item</th><th>Qty</th><th>Of</th><th>Value</th></tr>${DET.lines.map(l => `<tr><td class="n">${esc(l.sku)}</td><td>${esc(l.name)}</td><td class="n"><b>${l.qty_return}</b></td><td class="n">${l.qty_ordered}</td><td class="n">${gbp(l.qty_return * l.unit_price)}</td></tr>`).join('')}
+      <tr><td></td><td><b>Total as ordered (inc. VAT may differ, check the order)</b></td><td></td><td></td><td class="n"><b>${gbp(gross)}</b></td></tr></table>
+      <div class="facts" style="margin-top:12px"><div class="k">Reason</div><div>${esc(DET.reasons[r.reason] || r.reason)}</div>
+        <div class="k">Their words</div><div style="white-space:pre-wrap">${esc(r.details || 'None given')}</div></div></div>
+    <div class="card"><div class="k">History</div>${DET.events.map(e => `<div class="ev"><span class="t">${fmt(e.at)}</span> · <b>${esc(e.actor)}</b> · ${esc(e.action.replace('_', ' '))}${e.note ? ' · ' + esc(e.note) : ''}</div>`).join('')}</div>
+  </div><div>
+    <div class="card"><div class="k">Order</div><div class="facts" style="margin-top:8px">
+      <div class="k">Cin7 order</div><div>${esc(r.order_number)}${s.customer_ref ? ' (web ' + esc(s.customer_ref) + ')' : ''}</div>
+      <div class="k">Ordered</div><div>${esc(s.order_date || '')}</div>
+      <div class="k">Delivery</div><div>${esc(s.carrier || (sh && sh.courier) || '?')}${(s.tracking || (sh && sh.tracking)) ? '<div class="sub">' + esc(s.tracking || sh.tracking) + '</div>' : ''}</div>
+      <div class="k">Est. delivered</div><div>${esc(r.delivered_on || 'unknown')} (${r.days_since_delivery == null ? '?' : r.days_since_delivery} days ago, approximate)</div>
+      <div class="k">Restocking fee</div><div>${r.fee_pct}%</div></div>
+      ${DET.previous.length ? `<div class="k" style="margin-top:12px">Their other returns</div>${DET.previous.map(p => `<div class="sub">${esc(p.rtn_number)} · ${ST[p.status][0]} · ${fmt(p.created_at)}</div>`).join('')}` : ''}</div>
+    <div class="card"><div class="k">Your decision</div>
+      ${open ? `<div style="margin:8px 0 4px" class="sub">Note (goes to the customer in the email, and is kept in the history). Needed for Decline and More info.</div>
+      <textarea id="note" placeholder="Anything the customer should know..."></textarea>
+      ${r.status === 'requested' || r.status === 'more_info' ? `<div style="margin-top:8px" class="sub">Restocking fee % (change to 0 if it was our fault)</div><input class="f" id="fee" type="number" min="0" max="100" value="${r.fee_pct}" style="max-width:120px">` : ''}
+      <div class="acts">
+        ${r.status === 'requested' || r.status === 'more_info' ? '<button class="btn go" onclick="act(\'approve\')">Approve and email</button><button class="btn" onclick="act(\'more_info\')">Ask for more info</button><button class="btn no" onclick="act(\'decline\')">Decline</button>' : ''}
+        ${r.status === 'approved' ? '<button class="btn go" onclick="act(\'goods_received\')">Goods received</button>' : ''}
+        ${r.status === 'goods_received' ? '<button class="btn go" onclick="act(\'close\')">Refund done: close</button>' : ''}
+        <button class="btn" onclick="act(\'note\')">Just add a note</button></div>
+      <div class="sub" style="margin-top:10px">Refunds: do these in Woo / Stripe as you do now. Cin7 raises the credit note from the Woo refund, so don't raise one by hand.</div>` : `<div class="sub" style="margin-top:8px">${r.decision_note ? 'Note: ' + esc(r.decision_note) : 'This return is finished.'}</div>`}</div>
+  </div></div>`;
+  document.getElementById('back').onclick = loadList;
+}
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+</body>
+</html>
