@@ -134,7 +134,7 @@ function renderDet(app){
   const r = DET.return, s = DET.sale || {}, sh = DET.shipment, open = OPEN.includes(r.status);
   const gross = DET.lines.reduce((a, l) => a + Number(l.qty_return) * Number(l.unit_price || 0), 0);
   app.innerHTML = `<header><div><div class="title">${esc(r.rtn_number)} <span class="pill ${ST[r.status][1]}" style="vertical-align:middle">${ST[r.status][0]}</span></div>
-    <div class="sub">${esc(r.customer_name)} · ${esc(r.customer_email)}${r.phone ? ' · ' + esc(r.phone) : ''}</div></div><button class="btn" id="back">← All returns</button></header>
+    <div class="sub">${esc(r.customer_name)} · ${esc(r.customer_email)}</div></div><button class="btn" id="back">← All returns</button></header>
   <div id="err"></div>
   ${r.needs_review ? '<div class="warnbox"><b>Over 30 days since delivery.</b> This is outside the returns policy, so it needs a decision from you.</div>' : ''}
   ${OURFAULT.includes(r.reason) ? '<div class="warnbox"><b>Reason suggests it could be our fault.</b> Check for photos or details, and consider waiving the restocking fee and refunding the carriage.</div>' : ''}
@@ -144,6 +144,7 @@ function renderDet(app){
       <tr><td></td><td><b>Total as ordered (inc. VAT may differ, check the order)</b></td><td></td><td></td><td class="n"><b>${gbp(gross)}</b></td></tr></table>
       <div class="facts" style="margin-top:12px"><div class="k">Reason</div><div>${esc(DET.reasons[r.reason] || r.reason)}</div>
         <div class="k">Their words</div><div style="white-space:pre-wrap">${esc(r.details || 'None given')}</div></div></div>
+    <div class="card"><div class="k">Photos (${(DET.photos || []).length})</div>${(DET.photos || []).length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px">${DET.photos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="Customer photo" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"></a>`).join('')}</div>` : '<div class="sub" style="margin-top:6px">No photos on this one.</div>'}</div>
     <div class="card"><div class="k">History</div>${DET.events.map(e => `<div class="ev"><span class="t">${fmt(e.at)}</span> · <b>${esc(e.actor)}</b> · ${esc(e.action.replace('_', ' '))}${e.note ? ' · ' + esc(e.note) : ''}</div>`).join('')}</div>
   </div><div>
     <div class="card"><div class="k">Order</div><div class="facts" style="margin-top:8px">
