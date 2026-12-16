@@ -151,6 +151,7 @@ function render(){
         <div class="k">Autonomy</div><div>${esc(a.autonomy)}</div>
         <div class="k">When it runs</div><div>${esc(a.schedule_note)}</div>
         <div class="k">Teams</div><div>${esc(a.teams_note || '')}</div>
+        <div class="k">Instructions</div><div>Version ${esc(a.instructions_version || 0)}${a.instructions_version ? ' · every change is kept, so it can be rolled back' : ''}</div>
       </div>
       <details><summary>What it can and can't do</summary><div class="agent" style="margin-top:6px"><div><b>Can</b><ul class="l">${(a.can_do || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
         <div><b>Never</b><ul class="l">${(a.never_does || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div></details>
