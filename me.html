@@ -372,7 +372,7 @@ const NAVDEF = {
       { items: ['@home', 'mysales', 'mycalls', 'board', 'company'] }] },
     { key: 'sales', label: 'Sales & Marketing', short: 'Sales', icon: 'tag', desc: 'Bromham & Wootton Bassett', groups: [
       { items: ['company'] },
-      { title: 'Sales', items: ['sell', 'quotes', 'orders', 'pos', 'tracking', 'calls'] },
+      { title: 'Sales', items: ['sell', 'quotes', 'orders', 'pos', 'tracking', 'returns', 'calls'] },
       { title: 'Wootton Bassett', items: ['wbsales'] },
       { title: 'Ecommerce', items: ['website', 'ads'] },
       { title: 'Marketing', items: ['rewards'] }] },
@@ -403,7 +403,7 @@ const LBL = { '@home': 'Home', mysales: 'My sales', board: 'Notices & updates', 
   wbcoll: 'WB collections', release: 'Release queue', held: 'Held orders', vanplan: 'Van planning', vanprofit: 'Van profit', printorders: 'Print Orders', shipments: 'Shipments', stock: 'Stock', stockcount: 'Stock count',
   transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', invoicing: 'Invoicing: shadow & live test', finance: 'Finance', rebates: 'Supplier rebates',
   projects: 'Projects & issues', mytasks: 'My tasks', boards: 'Department boards', scorecard: 'Scorecard', rocks: 'Rocks & issues', meeting: 'Weekly meeting', calls: 'Calls log', mycalls: 'My calls', teamtasks: 'Team tasks', sops: 'Checklists & SOPs', mgmthome: 'Today', users: 'Users & access',
-  emails: 'Emails', supportall: 'Help & requests', agents: 'AI agents', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
+  emails: 'Emails', supportall: 'Help & requests', agents: 'AI agents', returns: 'Returns', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
 // the first item of a department is its landing page; inside Sales & Marketing the company dashboard is its overview
 const LBL_IN = { sales: { company: 'Overview' } };
 let DEPTS = [];
@@ -428,6 +428,8 @@ function buildNav(j){
   if (admin) { SCREENS.set('meeting', { id: 'meeting', name: 'Weekly meeting', url: './eos.html?view=meeting' }); SCREENS.set('calls', { id: 'calls', name: 'Calls log', url: './calls.html' }); }
   // 16 Dec: AI agents control room (trial with the Claude EA). Denver edits; Etienne, Rosena and Morgan view only. Its own API enforces who sees what.
   if (admin || (j.me && j.me.name === 'Morgan')) SCREENS.set('agents', { id: 'agents', name: 'AI agents', url: './agents.html' });
+  // 16 Dec: Returns (customer return requests). Sarita owns the queue; admins too. The returns API enforces who sees it (ea_settings.returns_access).
+  if (admin || (j.me && j.me.name === 'Sarita')) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
@@ -1063,7 +1065,7 @@ const SOP_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/sops';   
 const GS_ALIAS = { stockcount: 'stock take count stocktake', goodsin: 'deliveries book in receiving delivery', pick: 'dispatch pick pack courier send', van: 'van drivers delivery runs', tracking: 'track parcel courier where is my order',
   orders: 'orders order search so sales order print invoice', support: 'report problem help request issue bug', board: 'holiday holidays off leave notices', backorders: 'backorder waiting stock', collections: 'collection collect trade counter',
   wbcoll: 'wootton bassett collection', barcodes: 'barcode scan', transfer: 'transfers move stock between sites', stockadj: 'adjustments adjust stock', purchasing: 'purchase orders suppliers buying', quotes: 'quote quotes hubspot follow up',
-  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', rebates: 'rebate rebates ardex bal supplier bonus', accounts: 'invoice credit control', agents: 'ai agent agents ea assistant claude audit log' };
+  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', rebates: 'rebate rebates ardex bal supplier bonus', accounts: 'invoice credit control', agents: 'ai agent agents ea assistant claude audit log', returns: 'returns return refund rtn credit customer' };
 const GS_WHERE = { dispatch: ['Pick & Dispatch', () => 'pick'], van: ['Van Team', () => 'van'], collection: ['Collections', wb => wb ? 'wbcoll' : 'collections'] };
 let GS = { n: 0, t: null };
 const hasScreen = id => DEPTS.some(d => d.screens.some(s => s.id === id));
