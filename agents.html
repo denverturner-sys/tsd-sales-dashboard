@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>AI agents · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* AI agents (16 Dec 2026, Denver): one place to manage the AI "staff". Trial with the Claude EA first.
+   Denver can add tasks and pause/resume; Etienne, Rosena and Morgan see it read-only (write controls greyed out) while it's in development.
+   The audit log is ea_log: ids and short action labels only, never message content. The agent reports its own actions (self-reported) for the trial. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF; --warn:#E9C46A;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select,textarea{font-family:inherit;font-size:15px}
+.wrap{padding:16px 20px 28px;max-width:1400px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.banner{background:var(--tint-info,rgba(142,197,255,.14));color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px;min-width:0}
+.agent{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}
+@media (max-width:900px){.agent{grid-template-columns:1fr}}
+.aname{display:flex;align-items:center;gap:10px;font-family:var(--num);font-size:32px;letter-spacing:1px;line-height:1}
+.pill{display:inline-block;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:700;white-space:nowrap;font-family:var(--body);letter-spacing:0}
+.p-good{background:var(--tint-good,rgba(125,219,152,.18));color:var(--good)}
+.p-bad{background:var(--tint-bad,rgba(255,122,107,.18));color:var(--bad)}
+.p-warn{background:var(--tint-warn,rgba(233,196,106,.18));color:var(--warn)}
+.p-info{background:var(--tint-info,rgba(142,197,255,.18));color:var(--blue)}
+.p-mute{background:var(--panel2);color:var(--muted)}
+.facts{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px;margin-top:12px}
+.facts .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.mini{background:var(--panel2);border-radius:10px;padding:10px 12px;min-width:0}
+.mini .k{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.mini .v{font-family:var(--num);font-size:34px;line-height:1;margin-top:6px}
+.mini .s{font-size:12px;color:var(--muted);margin-top:3px}
+ul.l{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+details{margin-top:10px} summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.go{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.btn:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.45;cursor:not-allowed}
+.stabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
+.stabs button{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:700;cursor:pointer}
+.stabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.addf{display:grid;grid-template-columns:2fr 2fr 130px 150px auto;gap:8px;align-items:start;margin-bottom:14px}
+@media (max-width:1000px){.addf{grid-template-columns:1fr 1fr}}
+.addf input,.addf select,.addf textarea{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.addf textarea{min-height:38px;resize:vertical}
+h3{margin:16px 0 8px;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.task{display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--panel2)}
+.task .t{font-weight:700}
+.task .d{font-size:14px;color:var(--muted);margin-top:3px;white-space:pre-wrap}
+.task .m{font-size:12px;color:var(--muted);margin-top:5px}
+.task .pn{font-size:14px;margin-top:5px}
+.task .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start;justify-content:flex-end}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700}
+td.n{white-space:nowrap;color:var(--muted)}
+.scroll{overflow-x:auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;align-items:center}
+.filters button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px}
+.filters button.on{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.filters input{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-width:200px}
+.chart{display:flex;align-items:flex-end;gap:6px;height:110px;margin-top:10px}
+.chart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0}
+.chart .col i{display:block}
+.chart .lab{font-size:11px;color:var(--muted);text-align:center;margin-top:4px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+.note{font-size:12px;color:var(--muted);line-height:1.45}
+#msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none"><div id="msg">Loading…</div></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/agents';
+const mem = {};
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } }
+};
+let token = store.get('tsd_me_token'), D = null, timer, TAB = store.get('tsd_agents_tab') || 'tasks', KIND = 'all', Q = '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = d => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const ago = d => { if (!d) return 'never'; const m = Math.round((Date.now() - new Date(d)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const STATUS = { queued: ['To do', 'p-mute'], working: ['Working on it', 'p-info'], needs_approval: ['Needs your OK', 'p-warn'], blocked: ['Blocked', 'p-bad'], done: ['Done', 'p-good'], cancelled: ['Cancelled', 'p-mute'] };
+const PRIO = ['Normal', 'High', 'Urgent'];
+const KINDS = { reply: 'Replies', draft_order: 'Draft orders', draft_quote: 'Draft quotes', fix: 'Fixes', flag: 'Flags', watch: 'Watch list', reconcile: 'Xero matches', fee: 'Stripe fees', skip: 'Skipped', task: 'Tasks', control: 'Pause / resume' };
+const SRC = { email: 'Email', teams: 'Teams', data: 'Data check', 'xero-rec': 'Stripe rec', system: 'The system', run: 'Run' };
+const CAT = [['drafts', 'Drafts', 'var(--accent)'], ['replies', 'Replies', 'var(--blue)'], ['flags', 'Flags', 'var(--warn)'], ['xero', 'Xero', 'var(--good)'], ['fixes', 'Fixes', 'var(--bad)'], ['other', 'Other', 'var(--muted)']];
+
+function showLogin(msg){ clearInterval(timer); document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; refresh(); clearInterval(timer); timer = setInterval(refresh, 120000); }
+async function refresh(){
+  try {
+    const r = await fetch(API, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+    if (r.status === 401) { token = null; store.del('tsd_me_token'); return showLogin('Please log in again.'); }
+    const j = await r.json(); if (j.error) throw new Error(j.error);
+    D = j; render();
+  } catch (x) { if (!D) document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
+}
+async function act(body){
+  if (!D || !D.me.can_edit) return;
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || 'That didn\'t work');
+    await refresh();
+  } catch (x) { const e = document.getElementById('aerr'); if (e) e.textContent = x.message; }
+}
+
+function render(){
+  const ro = !D.me.can_edit, dis = ro ? 'disabled title="View only while this is in development"' : '';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const html = [];
+  html.push(`<header><div><div class="title">AI agents</div><div class="sub">Trial: the Claude EA is the first agent. More agents, grouped by department, come once this proves itself.</div></div>
+    <div class="sub">Updated ${fmt(new Date())}</div></header>`);
+  if (ro) html.push(`<div class="banner">You're seeing this read-only while it's in development. Buttons and boxes are greyed out.</div>`);
+  html.push(`<div id="aerr" style="color:var(--bad);min-height:0"></div>`);
+  for (const a of D.agents) {
+    const tasks = D.tasks.filter(t => t.agent_id === a.id), open = tasks.filter(t => !['done', 'cancelled'].includes(t.status));
+    const runs = D.runs.filter(r => r.agent_id === a.id), last = runs[0];
+    const td = D.daily[today] || {}, acts = Object.entries(td).filter(([k]) => k !== 'runs').reduce((s, [, v]) => s + v, 0);
+    const wk = Object.entries(D.daily).filter(([d]) => (Date.now() - new Date(d)) < 7 * 86400000).reduce((s, [, o]) => s + Object.entries(o).filter(([k]) => k !== 'runs').reduce((x, [, v]) => x + v, 0), 0);
+    const st = a.status === 'live' ? ['Live', 'p-good'] : a.status === 'paused' ? ['Paused', 'p-warn'] : ['Off', 'p-mute'];
+    html.push(`<section class="card"><div class="agent"><div>
+      <div class="aname">${esc(a.name)} <span class="pill ${st[1]}">${st[0]}</span></div>
+      <div class="facts">
+        <div class="k">Role</div><div>${esc(a.role)}</div>
+        <div class="k">Department</div><div>${esc(a.department)}</div>
+        <div class="k">Reports to</div><div>${esc((a.owner_email || '').split('@')[0].replace(/^./, c => c.toUpperCase()))}</div>
+        <div class="k">Autonomy</div><div>${esc(a.autonomy)}</div>
+        <div class="k">When it runs</div><div>${esc(a.schedule_note)}</div>
+        <div class="k">Teams</div><div>${esc(a.teams_note || '')}</div>
+        <div class="k">Instructions</div><div>Version ${esc(a.instructions_version || 0)}${a.instructions_version ? ' · every change is kept, so it can be rolled back' : ''}</div>
+      </div>
+      <details><summary>What it can and can't do</summary><div class="agent" style="margin-top:6px"><div><b>Can</b><ul class="l">${(a.can_do || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+        <div><b>Never</b><ul class="l">${(a.never_does || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div></details>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        ${a.status === 'live' ? `<button class="btn" data-pause="${esc(a.id)}" ${dis}>Pause agent</button>` : `<button class="btn go" data-resume="${esc(a.id)}" ${dis}>Resume agent</button>`}
+      </div>
+      ${a.status === 'paused' ? '<div class="note" style="margin-top:6px">Paused: every run stops straight away and does nothing until it\'s resumed.</div>' : ''}
+    </div><div>
+      <div class="tiles">
+        <div class="mini"><div class="k">Last run</div><div class="v" style="font-size:26px">${last ? ago(last.run_at) : 'never'}</div><div class="s">${last ? esc(last.action || '') : ''}</div></div>
+        <div class="mini"><div class="k">Open tasks</div><div class="v">${open.length}</div><div class="s">${open.filter(t => t.status === 'needs_approval').length} need your OK</div></div>
+        <div class="mini"><div class="k">Actions today</div><div class="v">${acts}</div><div class="s">${td.runs || 0} runs</div></div>
+        <div class="mini"><div class="k">Last 7 days</div><div class="v">${wk}</div><div class="s">actions logged</div></div>
+      </div>
+      ${chart()}
+    </div></div></section>`);
+  }
+  html.push(`<div class="stabs">${[['tasks', 'To-do & in progress'], ['runs', 'Runs'], ['log', 'Audit log']].map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? 'on' : ''}">${l}</button>`).join('')}</div>`);
+  if (TAB === 'tasks') html.push(tasksView(ro, dis));
+  if (TAB === 'runs') html.push(runsView());
+  if (TAB === 'log') html.push(logView());
+  html.push(`<p class="note" style="margin-top:18px">The audit log is reported by the agent itself during the trial. It stores reference numbers and short labels of what was done, never the content of anyone's emails or messages.</p>`);
+  document.getElementById('app').innerHTML = html.join('');
+  wire();
+}
+
+function chart(){
+  const days = []; for (let i = 13; i >= 0; i--) days.push(new Date(Date.now() - i * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' }));
+  const tot = d => CAT.reduce((s, [k]) => s + ((D.daily[d] || {})[k] || 0), 0), max = Math.max(1, ...days.map(tot));
+  return `<div class="chart">${days.map(d => `<div class="col" title="${d}: ${tot(d)} actions">${CAT.slice().reverse().map(([k, , c]) => { const v = (D.daily[d] || {})[k] || 0; return v ? `<i style="height:${(v / max) * 90}px;background:${c}"></i>` : ''; }).join('')}<div class="lab">${new Date(d).getDate()}</div></div>`).join('')}</div>
+    <div class="legend">${CAT.map(([, l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span>· last 14 days</span></div>`;
+}
+
+function tasksView(ro, dis){
+  const agentOpts = D.agents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  const out = [`<div class="addf">
+    <input id="nt" placeholder="New task for the agent, e.g. Chase Trimline for a date on PO-01056" maxlength="200" ${dis}>
+    <textarea id="nd" placeholder="Any detail (optional)" maxlength="2000" ${dis}></textarea>
+    <select id="np" ${dis}>${PRIO.map((p, i) => `<option value="${i}">${p}</option>`).join('')}</select>
+    <input id="ndue" type="date" ${dis}>
+    <select id="na" style="display:${D.agents.length > 1 ? 'block' : 'none'}" ${dis}>${agentOpts}</select>
+    <button class="btn go" id="addt" ${dis}>Add to its list</button></div>
+    <div class="note" style="margin:-6px 0 10px">The agent picks new tasks up on its next run, works through them in priority order and updates them here.</div>`];
+  const groups = [['needs_approval', 'Needs your OK'], ['working', 'Working on'], ['blocked', 'Blocked'], ['queued', 'To do']];
+  for (const [s, l] of groups) {
+    const list = D.tasks.filter(t => t.status === s);
+    if (!list.length && s !== 'queued') continue;
+    out.push(`<h3>${l} (${list.length})</h3>`);
+    out.push(list.length ? list.map(t => taskRow(t, dis)).join('') : '<div class="empty">Nothing on its list. Add something above.</div>');
+  }
+  const done = D.tasks.filter(t => ['done', 'cancelled'].includes(t.status));
+  out.push(`<details${done.length ? '' : ' style="display:none"'}><summary>Finished (${done.length})</summary>${done.map(t => taskRow(t, dis)).join('')}</details>`);
+  return out.join('');
+}
+function taskRow(t, dis){
+  const s = STATUS[t.status] || [t.status, 'p-mute'], fin = ['done', 'cancelled'].includes(t.status);
+  return `<div class="task"><div>
+    <div class="t">${esc(t.title)} <span class="pill ${s[1]}">${s[0]}</span>${t.priority ? ` <span class="pill ${t.priority > 1 ? 'p-bad' : 'p-warn'}">${PRIO[t.priority]}</span>` : ''}</div>
+    ${t.detail ? `<div class="d">${esc(t.detail)}</div>` : ''}
+    ${t.progress_note ? `<div class="pn"><b>Agent:</b> ${esc(t.progress_note)}</div>` : ''}
+    ${t.result ? `<div class="pn"><b>Result:</b> ${esc(t.result)}</div>` : ''}
+    <div class="m">#${t.id} · added by ${esc(t.added_by || (t.source === 'teams' ? 'Teams' : t.source))} ${fmt(t.created_at)}${t.due_at ? ` · due ${new Date(t.due_at).toLocaleDateString('en-GB')}` : ''}${t.done_at ? ` · finished ${fmt(t.done_at)}` : ''}</div>
+  </div><div class="acts">
+    ${fin ? `<button class="btn" data-st="queued" data-id="${t.id}" ${dis}>Re-open</button>` : `
+      ${t.status === 'needs_approval' ? `<button class="btn go" data-st="queued" data-id="${t.id}" ${dis} title="Approve: the agent carries on next run">Approve</button>` : ''}
+      <button class="btn" data-pr="${(t.priority + 1) % 3}" data-id="${t.id}" ${dis}>${t.priority >= 2 ? 'Normal priority' : 'Raise priority'}</button>
+      <button class="btn" data-st="done" data-id="${t.id}" ${dis}>Mark done</button>
+      <button class="btn" data-st="cancelled" data-id="${t.id}" ${dis}>Cancel</button>`}
+  </div></div>`;
+}
+function runsView(){
+  if (!D.runs.length) return '<div class="empty">No runs yet.</div>';
+  return `<div class="scroll"><table><tr><th>When</th><th>Run</th><th>What it found</th></tr>${D.runs.map(r => `<tr>
+    <td class="n">${fmt(r.run_at)}</td><td>${r.source === 'xero-rec' ? 'Stripe rec' : r.mailbox === 'ooh' ? 'Out of hours' : r.mailbox === 'in' ? 'In hours' : esc(r.mailbox || r.source || '')}</td>
+    <td>${esc(r.action || '')}${r.ok === false ? ' <span class="pill p-bad">problem</span>' : ''}</td></tr>`).join('')}</table></div>`;
+}
+function logView(){
+  const kinds = [...new Set(D.log.map(l => l.kind))];
+  const q = Q.toLowerCase();
+  const rows = D.log.filter(l => (KIND === 'all' || l.kind === KIND) && (!q || `${l.action} ${l.ref} ${l.kind}`.toLowerCase().includes(q)));
+  return `<div class="filters"><button data-k="all" class="${KIND === 'all' ? 'on' : ''}">Everything (${D.log.length})</button>${kinds.map(k => `<button data-k="${esc(k)}" class="${KIND === k ? 'on' : ''}">${esc(KINDS[k] || k)} (${D.log.filter(l => l.kind === k).length})</button>`).join('')}
+    <input id="lq" placeholder="Search SO, invoice, label…" value="${esc(Q)}"></div>
+    <div class="scroll"><table><tr><th>When</th><th>From</th><th>Type</th><th>What it did</th><th>Ref</th></tr>${rows.slice(0, 400).map(l => `<tr>
+      <td class="n">${fmt(l.run_at)}</td><td>${esc(SRC[l.source] || l.source || '')}</td><td>${esc(KINDS[l.kind] || l.kind)}${l.urgent ? ' <span class="pill p-bad">urgent</span>' : ''}</td>
+      <td>${esc(l.action || '')}${l.ok === false ? ' <span class="pill p-bad">didn\'t work</span>' : ''}${l.task_id ? ` <span class="note">task #${l.task_id}</span>` : ''}</td><td class="n">${esc(l.ref || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nothing matches.</td></tr>'}</table></div>`;
+}
+
+function wire(){
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; store.set('tsd_agents_tab', TAB); render(); });
+  document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { KIND = b.dataset.k; render(); });
+  const lq = document.getElementById('lq'); if (lq) lq.oninput = () => { Q = lq.value; clearTimeout(lq._t); lq._t = setTimeout(() => { render(); const n = document.getElementById('lq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  if (!D.me.can_edit) return;
+  document.querySelectorAll('[data-pause]').forEach(b => b.onclick = () => act({ action: 'set_status', agent_id: b.dataset.pause, status: 'paused' }));
+  document.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => act({ action: 'set_status', agent_id: b.dataset.resume, status: 'live' }));
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => act({ action: 'update_task', id: Number(b.dataset.id), status: b.dataset.st }));
+  document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => act({ action: 'update_task', id: Number(b.dataset.id), priority: Number(b.dataset.pr) }));
+  const add = document.getElementById('addt');
+  if (add) add.onclick = () => {
+    const title = document.getElementById('nt').value.trim(); if (!title) { document.getElementById('nt').focus(); return; }
+    const due = document.getElementById('ndue').value;
+    act({ action: 'add_task', agent_id: (document.getElementById('na') || {}).value || 'ea', title, detail: document.getElementById('nd').value.trim() || null,
+      priority: Number(document.getElementById('np').value), due_at: due ? due + 'T16:30:00' : null });
+  };
+}
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+<script>
+(function(){
+  const BUILD = '20261216001';
+  let newer = false;
+  async function check(){
+    try {
+      if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); }
+      if (newer) location.reload();
+    } catch(e){}
+  }
+  setInterval(check, 120000);
+})();
+</script>
+</body>
+</html>
