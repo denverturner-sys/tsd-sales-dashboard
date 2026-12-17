@@ -429,7 +429,8 @@ function buildNav(j){
   // 16 Dec: AI agents control room (trial with the Claude EA). Denver edits; Etienne, Rosena and Morgan view only. Its own API enforces who sees what.
   if (admin || (j.me && j.me.name === 'Morgan')) SCREENS.set('agents', { id: 'agents', name: 'AI agents', url: './agents.html' });
   // 16 Dec: Returns (customer return requests). Sarita owns the queue; admins too. The returns API enforces who sees it (ea_settings.returns_access).
-  if (admin || (j.me && j.me.name === 'Sarita')) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html' });
+  // 17 Dec: Denver widened access to Coty, Rosena, Morgan, Etienne (plus Sarita and admins). Keep in step with ea_settings.returns_access.
+  if (admin || (j.me && ['Sarita', 'Coty', 'Rosena', 'Morgan', 'Etienne', 'Denver'].includes(j.me.name))) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
@@ -622,6 +623,7 @@ async function renderHome(){
       ${hasSales ? `<button class="tile" data-go="mysales"><div class="k">Sales today</div><div class="v">${gbp(d.today_sales)}</div><div class="s">${d.today_orders || 0} order${d.today_orders === 1 ? '' : 's'}</div></button>
       <button class="tile" data-go="mysales"><div class="k">My margin this month</div><div class="v">${pct(d.mtd_margin)}</div><div class="s">Target ${pct(d.margin_target)}</div></button>
       <button class="tile" data-go="${hasScreen('quotes') ? 'quotes' : 'mysales'}"><div class="k">My live quotes</div><div class="v">${d.quotes ? d.quotes.count : 0}</div><div class="s">${d.quotes ? gbp(d.quotes.value) : ''}</div></button>` : ''}
+      ${SCREENS.has('returns') ? `<button class="tile" data-go="returns" id="hRet"><div class="k">Returns to deal with</div><div class="v">…</div><div class="s">Customer return requests</div></button>` : ''}
       <button class="tile ${due.some(t => t.due_date < today) ? 'alert' : ''}" data-go="mytasks"><div class="k">My open tasks</div><div class="v">${tasks.length}</div><div class="s">${due.length ? due.length + ' due or overdue' : 'Nothing due today'}</div></button>
     </div>
     <div class="g2"><div>
@@ -640,6 +642,16 @@ async function renderHome(){
     m.onclick = ev => { const x = ev.target.closest('[data-n]'); if (!x) return; closeMnu(); gotoNotif(0, 'sell', 'new:' + x.dataset.n, false); }; };
   document.getElementById('hAddT').onclick = () => quickAddFromPlus();
   document.getElementById('hQa').onsubmit = quickAdd;
+  if (SCREENS.has('returns')) {
+    // Returns tile: open requests by stage. 'New' = waiting for a first decision.
+    fetch('https://uppxdrihpxsygaorffro.supabase.co/functions/v1/returns', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }).then(r => r.json()).then(R => {
+      const t = document.getElementById('hRet'); if (!t || !R.returns) return;
+      const c = s => R.returns.filter(x => x.status === s).length, nw = c('requested'), open = nw + c('more_info') + c('approved') + c('goods_received');
+      t.classList.toggle('alert', nw > 0);
+      t.querySelector('.v').textContent = open;
+      t.querySelector('.s').textContent = open ? [nw ? nw + ' new' : '', c('more_info') ? c('more_info') + ' waiting on customer' : '', c('approved') ? c('approved') + ' on the way back' : '', c('goods_received') ? c('goods_received') + ' to refund' : ''].filter(Boolean).join(' · ') : 'Nothing waiting';
+    }).catch(() => { const t = document.getElementById('hRet'); if (t) t.querySelector('.v').textContent = '–'; });
+  }
   if (SCREENS.has('board')) {
     try {
       if (!boardCache || Date.now() - boardAt > 120000) { const r = await fetch(BOARD_API, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }); boardCache = await r.json(); boardAt = Date.now(); }
