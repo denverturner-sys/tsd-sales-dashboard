@@ -75,6 +75,7 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } },
   del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } }
 };
+let FLASH = { msg: '', bad: false };
 let SF = { q: '', res: null, err: '', busy: false, done: '', confirm: false };
 let token = store.get('tsd_me_token'), LIST = null, DET = null, FILTER = 'open', Q = '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -99,17 +100,22 @@ async function loadList(){
 async function openRet(id){
   try { DET = await call('?id=' + id); render(); window.scrollTo(0, 0); } catch (x) { document.getElementById('err') && (document.getElementById('err').textContent = x.message); }
 }
+function flash(msg, bad){ FLASH = { msg, bad: !!bad }; const e = document.getElementById('err'), e2 = document.getElementById('err2'); if (e) e.textContent = bad ? msg : ''; if (e2) { e2.textContent = msg; e2.style.color = bad ? 'var(--bad)' : 'var(--good,#2e7d32)'; e2.scrollIntoView({ block: 'nearest' }); } }
+const DONE = { approve: 'Approved and emailed to the customer.', decline: 'Declined and emailed to the customer.', more_info: 'Sent to the customer asking for more info.', goods_received: 'Marked as received and the customer was emailed.', close: 'Closed.', note: 'Note added.' };
 async function act(action){
   const note = (document.getElementById('note') || {}).value || '';
   const feeEl = document.getElementById('fee');
+  if (action === 'note' && !note.trim()) return flash('Type a note first, then click Just add a note.', true);
+  if ((action === 'decline' || action === 'more_info') && !note.trim()) return flash('Write a note for the customer first. It goes in the email.', true);
   const body = { action, id: DET.return.id, note: note.trim() || null };
   if (action === 'approve' && feeEl && feeEl.value !== '') body.fee_pct = Number(feeEl.value);
   const btns = document.querySelectorAll('.acts button'); btns.forEach(b => b.disabled = true);
+  flash('Working...', false);
   try {
     const j = await call('', { method: 'POST', body: JSON.stringify(body) });
+    FLASH = { msg: j.email_sent === false ? 'Saved, but the email to the customer failed to send. Please email them from your own mailbox.' : DONE[action] || 'Done.', bad: j.email_sent === false };
     await openRet(DET.return.id);
-    if (j.email_sent === false) document.getElementById('err').textContent = 'Saved, but the email to the customer failed to send. Please email them from your own mailbox.';
-  } catch (x) { document.getElementById('err').textContent = x.message; btns.forEach(b => b.disabled = false); }
+  } catch (x) { if (x.message !== 'login') { flash(x.message, true); btns.forEach(b => b.disabled = false); } }
 }
 
 function sfResult(r){
@@ -207,6 +213,7 @@ function renderDet(app){
         ${r.status === 'approved' ? '<button class="btn go" onclick="act(\'goods_received\')">Goods received</button>' : ''}
         ${r.status === 'goods_received' ? '<button class="btn go" onclick="act(\'close\')">Refund done: close</button>' : ''}
         <button class="btn" onclick="act(\'note\')">Just add a note</button></div>
+      <div id="err2" style="margin-top:10px;font-weight:600;${FLASH.bad ? 'color:var(--bad)' : 'color:var(--good,#2e7d32)'}">${esc(FLASH.msg || '')}</div>
       <div class="sub" style="margin-top:10px">Refunds: do these in Woo / Stripe as you do now. Cin7 raises the credit note from the Woo refund, so don't raise one by hand.</div>` : `<div class="sub" style="margin-top:8px">${r.decision_note ? 'Note: ' + esc(r.decision_note) : 'This return is finished.'}</div>`}</div>
   </div></div>`;
   document.getElementById('back').onclick = loadList;

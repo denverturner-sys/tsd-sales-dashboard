@@ -430,7 +430,7 @@ function buildNav(j){
   if (admin || (j.me && j.me.name === 'Morgan')) SCREENS.set('agents', { id: 'agents', name: 'AI agents', url: './agents.html' });
   // 16 Dec: Returns (customer return requests). Sarita owns the queue; admins too. The returns API enforces who sees it (ea_settings.returns_access).
   // 17 Dec: Denver widened access to Coty, Rosena, Morgan, Etienne (plus Sarita and admins). Keep in step with ea_settings.returns_access.
-  if (admin || (j.me && ['Sarita', 'Coty', 'Rosena', 'Morgan', 'Etienne', 'Denver'].includes(j.me.name))) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html' });
+  if (admin || (j.me && ['Sarita', 'Coty', 'Rosena', 'Morgan', 'Etienne', 'Denver'].includes(j.me.name))) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html?v=20261217b' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
