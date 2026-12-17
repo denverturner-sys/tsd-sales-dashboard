@@ -75,6 +75,7 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } },
   del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } }
 };
+let SF = { q: '', res: null, err: '', busy: false, done: '', confirm: false };
 let token = store.get('tsd_me_token'), LIST = null, DET = null, FILTER = 'open', Q = '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = d => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -111,6 +112,38 @@ async function act(action){
   } catch (x) { document.getElementById('err').textContent = x.message; btns.forEach(b => b.disabled = false); }
 }
 
+function sfResult(r){
+  const warn = !r.shipped ? 'This order has not shipped yet, so the form will not let the customer start a return.' : r.needs_review ? 'Delivered over 30 days ago, so any return will need a review.' : r.days > 14 ? 'Delivered ' + r.days + ' days ago, so a 20% restocking fee applies unless it is our fault.' : '';
+  const ex = (r.existing || []).length ? 'Existing returns on this order: ' + r.existing.map(x => x.rtn_number + ' (' + (ST[x.status] ? ST[x.status][0] : x.status) + ')').join(', ') : '';
+  return `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div><b>${esc(r.ref || r.order)}</b> · ${esc(r.customer)}</div><div class="sub">${esc(r.email || 'no email on the order')} · ordered ${esc(String(r.order_date || '').slice(0, 10))}${r.days != null ? ' · ' + r.days + ' days since delivery' : ''}</div>
+  ${warn ? `<div style="color:var(--warn,#e0a800);margin-top:6px">${esc(warn)}</div>` : ''}${ex ? `<div class="sub" style="margin-top:6px">${esc(ex)}</div>` : ''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn go" id="sfsend" ${r.shipped && r.email ? '' : 'disabled'}>Send returns form to customer</button><button class="btn" id="sfcopy">Copy link</button></div>
+  <input class="f" readonly value="${esc(r.link)}" onclick="this.select()" style="margin-top:10px"></div>`;
+}
+async function sfFind(){
+  SF.err = ''; SF.done = ''; SF.res = null;
+  if (!SF.q.trim()) { SF.err = 'Type an order number.'; return render(); }
+  SF.busy = true; render();
+  try { const j = await call('', { method: 'POST', body: JSON.stringify({ action: 'find_order', order: SF.q }) }); SF.res = j; }
+  catch (x) { if (x.message !== 'login') SF.err = x.message; }
+  SF.busy = false; render();
+}
+async function sfSend(){
+  SF.busy = true; render();
+  try {
+    const j = await call('', { method: 'POST', body: JSON.stringify({ action: 'send_form', order: SF.res.order }) });
+    SF.done = j.email_sent ? 'Sent to ' + j.to + (j.test_mode ? ' (test mode: it actually went to Denver only)' : '') + '.' : '';
+    if (!j.email_sent) SF.err = j.error || 'The email failed to send. Copy the link and send it yourself.';
+    SF.res = null; SF.q = '';
+  } catch (x) { if (x.message !== 'login') SF.err = x.message; }
+  SF.confirm = false; SF.busy = false; render();
+}
+function sfCopy(){
+  const t = SF.res.link;
+  const ok = () => { SF.done = 'Link copied.'; SF.err = ''; const b = document.getElementById('sfcopy'); if (b) b.textContent = 'Copied'; };
+  try { navigator.clipboard.writeText(t).then(ok, () => { const i = document.querySelector('#sfcard input[readonly]'); i && i.select(); }); } catch (e) { const i = document.querySelector('#sfcard input[readonly]'); i && i.select(); }
+}
+
 function render(){
   const app = document.getElementById('app');
   if (DET) return renderDet(app);
@@ -119,6 +152,11 @@ function render(){
   const cnt = k => LIST.returns.filter(r => r.status === k).length;
   const F = [['open', 'Open'], ['requested', 'Requested (' + cnt('requested') + ')'], ['review', 'Over 30 days'], ['fault', 'Possibly our fault'], ['approved', 'Approved'], ['goods_received', 'Goods received'], ['all', 'All']];
   app.innerHTML = `<header><div><div class="title">Returns</div><div class="sub">Customer return requests. Nothing is refunded from here yet: do the refund in Woo/Stripe as now, and mark it closed.</div></div></header>
+  <div class="card" id="sfcard"><b>Customer wants to return something?</b><div class="sub" style="margin-bottom:8px">Find their order and send them the returns form by email. They fill it in themselves, so you don't have to copy and paste anything.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="sfq" placeholder="Order number, e.g. SO-12345 or the web order number" value="${esc(SF.q)}" style="flex:1;min-width:220px;max-width:420px"><button class="btn" id="sffind" ${SF.busy ? 'disabled' : ''}>Find order</button></div>
+    ${SF.err ? `<div style="color:var(--bad);margin-top:8px">${esc(SF.err)}</div>` : ''}${SF.done ? `<div style="color:var(--good,#4caf50);margin-top:8px">${esc(SF.done)}</div>` : ''}
+    ${SF.res ? sfResult(SF.res) : ''}</div>
+  ${SF.confirm && SF.res ? `<div id="sfmodal" style="position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px"><div class="card" style="max-width:440px;margin:0"><b>Send the returns form?</b><p>This emails <b>${esc(SF.res.email)}</b> (${esc(SF.res.customer)}) a link to start a return for order <b>${esc(SF.res.ref || SF.res.order)}</b>.</p>${SF.res.sent_recently ? `<p style="color:var(--warn,#e0a800)">${esc(SF.res.sent_recently.sent_by)} already sent this order's form in the last 24 hours.</p>` : ''}<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="sfno">Cancel</button><button class="btn go" id="sfyes" ${SF.busy ? 'disabled' : ''}>Yes, send it</button></div></div></div>` : ''}
   <div class="card"><div class="filters">${F.map(([k, l]) => `<button class="${FILTER === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}<input id="q" placeholder="Search RTN, order, name, email" value="${esc(Q)}"></div>
   <div class="scroll"><table><tr><th>RTN</th><th>Order</th><th>Customer</th><th>Reason</th><th>Days</th><th>Value</th><th>Status</th><th>Received</th></tr>
   ${rows.map(r => `<tr class="row" data-id="${r.id}"><td class="n"><b>${esc(r.rtn_number)}</b></td><td class="n">${esc(r.order_number)}</td><td>${esc(r.customer_name)}<div class="sub">${esc(r.customer_email)}</div></td>
@@ -127,6 +165,12 @@ function render(){
     <td><span class="pill ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td class="n">${fmt(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Nothing here.</td></tr>'}</table></div></div>`;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; render(); });
   app.querySelectorAll('tr.row').forEach(t => t.onclick = () => openRet(t.dataset.id));
+  const sq = document.getElementById('sfq'); sq.oninput = () => { SF.q = sq.value; }; sq.onkeydown = e => { if (e.key === 'Enter') sfFind(); };
+  document.getElementById('sffind').onclick = sfFind;
+  const sb1 = document.getElementById('sfsend'); if (sb1) sb1.onclick = () => { SF.confirm = true; render(); };
+  const sb2 = document.getElementById('sfcopy'); if (sb2) sb2.onclick = sfCopy;
+  const sn = document.getElementById('sfno'); if (sn) sn.onclick = () => { SF.confirm = false; render(); };
+  const sy = document.getElementById('sfyes'); if (sy) sy.onclick = sfSend;
   const q = document.getElementById('q'); q.oninput = () => { Q = q.value.trim().toLowerCase(); const p = q.selectionStart; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p); };
 }
 
