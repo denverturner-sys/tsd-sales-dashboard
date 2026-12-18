@@ -48,6 +48,9 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;
 .filters input[type=search]{min-width:230px}
 .filters label{color:var(--muted);font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
 .scroll{overflow-x:auto}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 18px;font-weight:700;cursor:pointer}.tabs button.on{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.big{font-family:var(--num);font-size:64px;line-height:1}.hb{display:grid;grid-template-columns:minmax(120px,220px) 1fr 90px;gap:8px;align-items:center;font-size:13px;margin:4px 0}.hb i{display:block;height:11px;border-radius:6px;background:var(--bad)}.hb i.w{background:var(--warn)}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:1000px){.two{grid-template-columns:1fr}}
+.comp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.comp div{background:var(--panel2);border-radius:10px;padding:9px 12px}.comp b{font-family:var(--num);font-size:28px;font-weight:400}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700;white-space:nowrap;cursor:pointer;position:sticky;top:0;background:var(--panel);z-index:2}
@@ -88,6 +91,7 @@ const store = {
 let token = store.get('tsd_me_token');
 let ITEMS = [], RULES = new Map(), ME = { edit: false }, AS_AT = '';
 let CLS = 'action', Q = '', CAT = '', SUP = '', NO_RECENT = false, WEB_ONLY = false, NO_RULE = false;
+let TAB = 'manage', CCC = null;
 let SORT = { k: 'value', d: -1 }, SEL = new Set(), SHOW = 300, OPEN = null, DET = null, BUSY = false;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -119,11 +123,11 @@ async function call(path, opt){
 async function load(){
   try {
     const j = await call('');
-    ITEMS = j.items; ME = j.me; AS_AT = j.as_at; RULES = new Map(j.rules.map(r => [r.sku, r]));
+    ITEMS = j.items; ME = j.me; AS_AT = j.as_at; CCC = j.ccc; RULES = new Map(j.rules.map(r => [r.sku, r]));
     render();
   } catch (x) { if (x.message !== 'login') document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
 }
-async function reloadRules(){ const j = await call(''); ITEMS = j.items; RULES = new Map(j.rules.map(r => [r.sku, r])); render(); if (OPEN) openDrawer(OPEN, true); }
+async function reloadRules(){ const j = await call(''); ITEMS = j.items; CCC = j.ccc; RULES = new Map(j.rules.map(r => [r.sku, r])); render(); if (OPEN) openDrawer(OPEN, true); }
 async function post(body){
   if (BUSY) return; BUSY = true;
   try { const j = await call('', { method: 'POST', body: JSON.stringify(body) }); BUSY = false; return j; }
@@ -172,8 +176,11 @@ function flagsFor(it, price){
 }
 
 // ---------- main render ----------
+const tabsHtml = () => `<div class="tabs"><button data-tab="manage" class="${TAB === 'manage' ? 'on' : ''}">Manage</button><button data-tab="stats" class="${TAB === 'stats' ? 'on' : ''}">Stats</button></div>`;
+function bindTabs(app){ app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.getElementById('drawer').style.display = 'none'; OPEN = null; render(); }); }
 function render(){
   const app = document.getElementById('app');
+  if (TAB === 'stats') return renderStats(app);
   const tot = c => ITEMS.filter(i => c === 'all' || (c === 'action' ? i.cls !== 'Active' : i.cls === c));
   const sum = a => a.reduce((s, i) => s + i.value, 0);
   const T = [['action', 'Needs action', tot('action')], ['Slow 6-12m', 'Slow 6-12m', tot('Slow 6-12m')], ['Dead 12m+', 'Dead 12m+', tot('Dead 12m+')], ['Dead - no sale on record', 'No sale on record', tot('Dead - no sale on record')], ['Active', 'Active', tot('Active')]];
@@ -182,6 +189,7 @@ function render(){
   app.innerHTML = `<header><div><div class="title">Clearance</div>
     <div class="sub">Every stocked product, aged from Sage history (to 9 Jul 2026) and Cin7 (from 10 Jul). Cost is Cin7 average cost, web price is ex VAT. ${ME.edit ? 'Saving rules only stores them in Bob, the website is not touched.' : 'View only: Denver sets the rules.'}</div></div>
     <div><button class="btn" id="csv">Download table as CSV</button></div></header>
+  ${tabsHtml()}
   <div class="tiles">${T.map(([k, l, a]) => `<button class="tile ${CLS === k ? 'on' : ''}" data-cls="${esc(k)}"><div class="k">${l}</div><div class="v">${gbp0(sum(a))}</div><div class="s">${a.length.toLocaleString('en-GB')} products at cost</div></button>`).join('')}
     <button class="tile ${CLS === 'ruled' || CLS === 'staged' ? 'on' : ''}" data-cls="ruled"><div class="k">Rules saved</div><div class="v">${nrule.length}</div><div class="s">${nd} draft, <span data-cls="staged" style="text-decoration:underline">${ns} staged</span></div></button></div>
   <div class="card"><div class="filters">
@@ -205,6 +213,7 @@ function render(){
   bind('wo', e => { WEB_ONLY = e.target.checked; SHOW = 300; renderTable(); });
   bind('nrl', e => { NO_RULE = e.target.checked; SHOW = 300; renderTable(); });
   document.getElementById('csv').onclick = csv;
+  bindTabs(app);
   renderTable();
 }
 function renderTable(){
@@ -301,6 +310,60 @@ function drawBody(it, det){
     try { const j = await post({ action: 'save_rules', skus: [it.sku], rule: c.value }); if (!j) return; toast(j.saved ? 'Saved as a draft.' : 'Not saved: that rule needs a cost or web price.', !j.saved); await reloadRules(); } catch (e) {}
   };
   const cr = document.getElementById('dclear'); if (cr) cr.onclick = async () => { try { const j = await post({ action: 'clear', skus: [it.sku] }); if (j) { toast('Rule cleared.'); await reloadRules(); } } catch (e) {} };
+}
+
+// ---------- stats tab ----------
+function renderStats(app){
+  const sum = a => a.reduce((t, i) => t + i.value, 0);
+  const stock = sum(ITEMS), act = ITEMS.filter(i => i.cls === 'Active'), slow = ITEMS.filter(i => i.cls === 'Slow 6-12m'), dead = ITEMS.filter(i => i.cls === 'Dead 12m+'), nos = ITEMS.filter(i => i.cls === 'Dead - no sale on record');
+  const ds = ITEMS.filter(i => i.cls !== 'Active'), dsv = sum(ds), recentDs = sum(ds.filter(i => i.recent)), nocost = ITEMS.filter(i => i.cost_missing).length;
+  const by = (arr, f) => { const m = new Map(); arr.forEach(i => { const k = f(i) || '(none)'; const o = m.get(k) || { k, v: 0, n: 0 }; o.v += i.value; o.n++; m.set(k, o); }); return [...m.values()].sort((a, b) => b.v - a.v); };
+  const bars = (list, max) => list.slice(0, 12).map(o => `<div class="hb"><span title="${esc(o.k)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.k)}</span><span><i style="width:${Math.max(2, Math.round(o.v / max * 100))}%"></i></span><span class="r">${gbp0(o.v)}<span class="muted"> · ${o.n}</span></span></div>`).join('');
+  const bySup = by(ds, i => i.supplier), byCat = by(ds, i => i.category);
+  // cash conversion cycle (Xero figures are a snapshot; stock is live from Bob)
+  let cccHtml = '<div class="sub">Cash cycle figures not available yet.</div>';
+  if (CCC) {
+    const g = CCC.goods_cogs_at_avg_cost, x = CCC.xero_cost_of_sales, inc = CCC.income_ex_vat * 1.2;
+    const calc = (st, cogs) => { const sd = st / cogs * 365, dd = CCC.ar_inc_vat / inc * 365, cd = CCC.ap_inc_vat / (cogs * 1.2) * 365; return { sd, dd, cd, c: sd + dd - cd }; };
+    const a = calc(stock, g), b = calc(stock, x), w = calc(stock - dsv, g), wb = calc(stock - dsv, x);
+    cccHtml = `<div style="display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end"><div><div class="k">Cash conversion cycle</div><div class="big">${Math.round(a.c)} <span style="font-size:24px" class="muted">days</span></div></div>
+      <div class="sub" style="max-width:560px">Days stock sits + days customers take to pay − days we take to pay suppliers. On goods cost only (the cost of what we actually sell). If all the dead and slow stock sold at cost, it would fall to <b>${Math.round(w.c)} days</b> (stock days ${Math.round(w.sd)}).</div></div>
+    <div class="comp"><div><div class="k">Stock days</div><b>${Math.round(a.sd)}</b><div class="sub">${gbp0(stock)} stock ÷ ${gbp0(g)} goods cost × 365</div></div>
+      <div><div class="k">Debtor days</div><b>${Math.round(a.dd)}</b><div class="sub">${gbp0(CCC.ar_inc_vat)} owed ÷ ${gbp0(inc)} sales inc VAT × 365</div></div>
+      <div><div class="k">Creditor days</div><b>${Math.round(a.cd)}</b><div class="sub">${gbp0(CCC.ap_inc_vat)} owed ÷ ${gbp0(g * 1.2)} goods bought inc VAT × 365</div></div></div>
+    <div class="sub" style="margin-top:10px">Using Xero's whole cost of sales instead (${gbp0(x)}, which also includes carriage, advertising and labour) it comes out at <b>${Math.round(b.c)} days</b>, or ${Math.round(wb.c)} with the dead and slow stock gone. Treat the goods-only number as the headline and the Xero one as the lower bound.
+    Debtors, creditors and sales are a Xero snapshot from ${esc(CCC.as_at)} (${esc(CCC.period)}); stock is live. Goods cost = ${esc(CCC.goods_cogs_note)}. Creditor days assume purchases roughly equal goods sold.</div>`;
+  }
+  // clearance progress
+  const R = [...RULES.values()], priced = R.filter(r => r.rule_price != null && r.rule !== 'hold'), by_status = s => R.filter(r => r.status === s).length;
+  const iBy = new Map(ITEMS.map(i => [i.sku, i]));
+  let costV = 0, rev = 0, atWeb = 0;
+  priced.forEach(r => { const i = iBy.get(r.sku); if (!i) return; costV += i.value; rev += i.on_hand * r.rule_price; atWeb += i.on_hand * (i.web_price || r.rule_price); });
+  const covered = sum(R.map(r => iBy.get(r.sku)).filter(i => i && i.cls !== 'Active')), live = by_status('live') + by_status('test');
+  const top = ds.slice().sort((x, y) => y.value - x.value).slice(0, 20);
+  app.innerHTML = `<header><div><div class="title">Clearance</div><div class="sub">Where the money is tied up. Stock figures are live from Bob.</div></div></header>${tabsHtml()}
+  <div class="card">${cccHtml}</div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Stock at cost</div><div class="v">${gbp0(stock)}</div><div class="s">${ITEMS.length.toLocaleString('en-GB')} products</div></div>
+    <div class="tile"><div class="k">Dead and slow</div><div class="v">${gbp0(dsv)}</div><div class="s">${Math.round(dsv / stock * 100)}% of stock · ${ds.length.toLocaleString('en-GB')} products</div></div>
+    <div class="tile"><div class="k">Slow 6-12m</div><div class="v">${gbp0(sum(slow))}</div><div class="s">${slow.length} products</div></div>
+    <div class="tile"><div class="k">Dead 12m+</div><div class="v">${gbp0(sum(dead))}</div><div class="s">${dead.length} products</div></div>
+    <div class="tile"><div class="k">No sale on record</div><div class="v">${gbp0(sum(nos))}</div><div class="s">${nos.length} products</div></div>
+    <div class="tile"><div class="k">Received in last 6m</div><div class="v">${gbp0(recentDs)}</div><div class="s">of the dead and slow, probably not dead yet</div></div></div>
+  <div class="card"><div class="k">Clearance progress</div>
+    <div class="comp"><div><div class="k">Rules saved</div><b>${R.length}</b><div class="sub">${by_status('draft')} draft, ${by_status('staged')} staged, ${live} pushed</div></div>
+      <div><div class="k">Dead and slow covered</div><b>${pc(dsv ? covered / dsv : 0)}</b><div class="sub">${gbp0(covered)} of ${gbp0(dsv)} at cost has a rule</div></div>
+      <div><div class="k">Cash if it all sells</div><b>${gbp0(rev)}</b><div class="sub">${priced.length} priced rules, stock cost ${gbp0(costV)}</div></div>
+      <div><div class="k">Given away vs web price</div><b>${gbp0(Math.max(0, atWeb - rev))}</b><div class="sub">against selling the same stock at today's web price</div></div></div>
+    <div class="sub" style="margin-top:10px">${live ? 'Sell-through tracking comes once a push has run.' : 'Nothing has been pushed to the test or live site yet, so there is no sell-through to measure. Once products are live this will show units sold since the sale started and cash released.'} "Hold" rules and rules with no price aren't counted in the cash figures.</div></div>
+  <div class="two"><div class="card"><div class="k">Dead and slow by supplier (top 12)</div>${bars(bySup, bySup[0] ? bySup[0].v : 1)}</div>
+    <div class="card"><div class="k">Dead and slow by category (top 12)</div>${bars(byCat, byCat[0] ? byCat[0].v : 1)}</div></div>
+  <div class="card"><div class="k">Top 20 offenders (dead and slow, by cost value)</div><div class="scroll"><table><tr><th>SKU</th><th>Product</th><th>Supplier</th><th class="r">Stock</th><th class="r">Cost value</th><th>Last sold</th><th>Status</th></tr>
+    ${top.map(i => `<tr class="row" data-top="${esc(i.sku)}"><td class="n"><b>${esc(i.sku)}</b></td><td>${esc(i.name)}</td><td>${esc(i.supplier || '')}</td><td class="n r">${num(i.on_hand)}</td><td class="n r"><b>${gbp0(i.value)}</b></td><td class="n">${dt(i.last_sold)}</td>
+      <td><span class="pill ${CLASSES[i.cls][1]}">${CLASSES[i.cls][0]}</span>${i.recent ? ' <span class="pill p-info">Received &lt;6m</span>' : ''}</td></tr>`).join('')}</table></div>
+    ${nocost ? `<div class="sub" style="margin-top:8px">${nocost} stocked products have no cost in Cin7, so they count as £0 here.</div>` : ''}</div>`;
+  bindTabs(app);
+  app.querySelectorAll('[data-top]').forEach(t => t.onclick = () => { TAB = 'manage'; CLS = 'all'; Q = t.dataset.top.toLowerCase(); render(); openDrawer(t.dataset.top); });
 }
 function csv(){
   const rows = filtered(), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';

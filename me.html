@@ -432,7 +432,7 @@ function buildNav(j){
   // 17 Dec: Denver widened access to Coty, Rosena, Morgan, Etienne (plus Sarita and admins). Keep in step with ea_settings.returns_access.
   if (admin || (j.me && ['Sarita', 'Coty', 'Rosena', 'Morgan', 'Etienne', 'Denver'].includes(j.me.name))) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html?v=20261217b' });
   // 18 Dec: Clearance manager (dead and slow stock). Denver edits, Morgan views; the clearance API enforces it (ea_settings.clearance_access). Admins can open it too.
-  if (admin || (j.me && ['Denver', 'Morgan'].includes(j.me.name))) SCREENS.set('clearance', { id: 'clearance', name: 'Clearance', url: './clearance.html?v=20261218a' });
+  if (admin || (j.me && ['Denver', 'Morgan'].includes(j.me.name))) SCREENS.set('clearance', { id: 'clearance', name: 'Clearance', url: './clearance.html?v=20261218b' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
