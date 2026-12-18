@@ -380,7 +380,7 @@ const NAVDEF = {
       { items: ['whdash'] },
       { title: 'Purchasing', items: ['purchasing', 'backorders', 'goodsin', 'rebates'] },
       { title: 'Warehouse', items: ['pick', 'van', 'collections', 'held', 'wbcoll', 'release', 'vanplan', 'vanprofit', 'printorders', 'shipments'] },
-      { title: 'Stock', items: ['stock', 'stockcount', 'transfer', 'stockadj', 'barcodes'] }] },
+      { title: 'Stock', items: ['stock', 'stockcount', 'transfer', 'stockadj', 'barcodes', 'clearance'] }] },
     { key: 'acc', label: 'Accounts', short: 'Accounts', icon: 'receipt', desc: 'Invoicing, credit control, finance', groups: [
       { title: 'Invoicing & credit control', items: ['accounts', 'invoicing'] },
       { title: 'Finance', items: ['finance', 'rebates'] }] }] },
@@ -403,7 +403,7 @@ const LBL = { '@home': 'Home', mysales: 'My sales', board: 'Notices & updates', 
   wbcoll: 'WB collections', release: 'Release queue', held: 'Held orders', vanplan: 'Van planning', vanprofit: 'Van profit', printorders: 'Print Orders', shipments: 'Shipments', stock: 'Stock', stockcount: 'Stock count',
   transfer: 'Transfers', stockadj: 'Adjustments', barcodes: 'Barcodes', accounts: 'Invoicing & credit control', invoicing: 'Invoicing: shadow & live test', finance: 'Finance', rebates: 'Supplier rebates',
   projects: 'Projects & issues', mytasks: 'My tasks', boards: 'Department boards', scorecard: 'Scorecard', rocks: 'Rocks & issues', meeting: 'Weekly meeting', calls: 'Calls log', mycalls: 'My calls', teamtasks: 'Team tasks', sops: 'Checklists & SOPs', mgmthome: 'Today', users: 'Users & access',
-  emails: 'Emails', supportall: 'Help & requests', agents: 'AI agents', returns: 'Returns', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
+  emails: 'Emails', supportall: 'Help & requests', agents: 'AI agents', returns: 'Returns', clearance: 'Clearance', activity: 'Activity log', support: 'My requests', '@system': 'System status', '@appearance': 'Appearance' };
 // the first item of a department is its landing page; inside Sales & Marketing the company dashboard is its overview
 const LBL_IN = { sales: { company: 'Overview' } };
 let DEPTS = [];
@@ -431,6 +431,8 @@ function buildNav(j){
   // 16 Dec: Returns (customer return requests). Sarita owns the queue; admins too. The returns API enforces who sees it (ea_settings.returns_access).
   // 17 Dec: Denver widened access to Coty, Rosena, Morgan, Etienne (plus Sarita and admins). Keep in step with ea_settings.returns_access.
   if (admin || (j.me && ['Sarita', 'Coty', 'Rosena', 'Morgan', 'Etienne', 'Denver'].includes(j.me.name))) SCREENS.set('returns', { id: 'returns', name: 'Returns', url: './returns.html?v=20261217b' });
+  // 18 Dec: Clearance manager (dead and slow stock). Denver edits, Morgan views; the clearance API enforces it (ea_settings.clearance_access). Admins can open it too.
+  if (admin || (j.me && ['Denver', 'Morgan'].includes(j.me.name))) SCREENS.set('clearance', { id: 'clearance', name: 'Clearance', url: './clearance.html?v=20261218a' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
@@ -1077,7 +1079,7 @@ const SOP_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/sops';   
 const GS_ALIAS = { stockcount: 'stock take count stocktake', goodsin: 'deliveries book in receiving delivery', pick: 'dispatch pick pack courier send', van: 'van drivers delivery runs', tracking: 'track parcel courier where is my order',
   orders: 'orders order search so sales order print invoice', support: 'report problem help request issue bug', board: 'holiday holidays off leave notices', backorders: 'backorder waiting stock', collections: 'collection collect trade counter',
   wbcoll: 'wootton bassett collection', barcodes: 'barcode scan', transfer: 'transfers move stock between sites', stockadj: 'adjustments adjust stock', purchasing: 'purchase orders suppliers buying', quotes: 'quote quotes hubspot follow up',
-  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', rebates: 'rebate rebates ardex bal supplier bonus', accounts: 'invoice credit control', agents: 'ai agent agents ea assistant claude audit log', returns: 'returns return refund rtn credit customer' };
+  mytasks: 'tasks todo to do calendar outlook', projects: 'projects issues', users: 'access permissions logins pins', finance: 'finance figures', rebates: 'rebate rebates ardex bal supplier bonus', accounts: 'invoice credit control', agents: 'ai agent agents ea assistant claude audit log', returns: 'returns return refund rtn credit customer', clearance: 'clearance dead stock slow stock sale discount cash' };
 const GS_WHERE = { dispatch: ['Pick & Dispatch', () => 'pick'], van: ['Van Team', () => 'van'], collection: ['Collections', wb => wb ? 'wbcoll' : 'collections'] };
 let GS = { n: 0, t: null };
 const hasScreen = id => DEPTS.some(d => d.screens.some(s => s.id === id));
