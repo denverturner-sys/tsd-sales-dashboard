@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Clearance · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Clearance manager (18 Dec 2026, Denver). Every stocked SKU, classed Active / Slow 6-12m / Dead 12m+ / Dead (no sale on record) from Sage history + Cin7.
+   Rules are saved to Bob only. Nothing here changes the website: pushing sale prices to Woo is a separate step that needs Denver's explicit go-ahead.
+   Web price and cost are ex VAT. The API (function: clearance) enforces who can see and who can edit. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF; --warn:#E9C46A;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select,textarea{font-family:inherit;font-size:14px}
+.wrap{padding:16px 20px 90px;max-width:1700px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;min-width:0}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.p-good{background:var(--tint-good,rgba(125,219,152,.18));color:var(--good)}
+.p-bad{background:var(--tint-bad,rgba(255,122,107,.18));color:var(--bad)}
+.p-warn{background:var(--tint-warn,rgba(233,196,106,.18));color:var(--warn)}
+.p-info{background:var(--tint-info,rgba(142,197,255,.18));color:var(--blue)}
+.p-mute{background:var(--panel2);color:var(--muted)}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.go{background:var(--accent);color:var(--on-accent,#151617);border-color:var(--accent)}
+.btn.no{color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;text-align:left;color:var(--ink);cursor:pointer}
+.tile.on{border-color:var(--accent)}
+.tile .v{font-family:var(--num);font-size:30px;line-height:1.1}
+.tile .s{color:var(--muted);font-size:12px}
+.k{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;align-items:center}
+.filters input,.filters select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.filters input[type=search]{min-width:230px}
+.filters label{color:var(--muted);font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700;white-space:nowrap;cursor:pointer;position:sticky;top:0;background:var(--panel);z-index:2}
+th.nosort{cursor:default}
+tr.row{cursor:pointer} tr.row:hover td{background:var(--panel2)} tr.row.sel td{background:rgba(238,209,7,.08)}
+td.n{white-space:nowrap} td.r,th.r{text-align:right}
+.muted{color:var(--muted)} .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid var(--accent);padding:10px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:30}
+.bar select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.45);z-index:40;overflow-y:auto;padding:18px 18px 40px;display:none}
+.facts{display:grid;grid-template-columns:130px 1fr;gap:5px 12px;font-size:14px;margin:10px 0}
+.opt{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:9px;margin-bottom:6px;cursor:pointer}
+.opt.on{border-color:var(--accent);background:rgba(238,209,7,.07)}
+.mbar{display:grid;grid-template-columns:70px 1fr 54px;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.mbar i{display:block;height:9px;border-radius:5px;background:var(--blue)} .mbar i.s{background:var(--warn)}
+.warnbox{background:var(--tint-warn,rgba(233,196,106,.14));border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13.5px;margin-bottom:12px}
+#msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:9px 16px;z-index:60;display:none;max-width:90vw}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none"><div id="msg">Loading… (this one pulls every stocked product, give it a few seconds)</div></div>
+<div id="drawer"></div>
+<div id="toast"></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/clearance';
+const mem = {};
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } }
+};
+let token = store.get('tsd_me_token');
+let ITEMS = [], RULES = new Map(), ME = { edit: false }, AS_AT = '';
+let CLS = 'action', Q = '', CAT = '', SUP = '', NO_RECENT = false, WEB_ONLY = false, NO_RULE = false;
+let SORT = { k: 'value', d: -1 }, SEL = new Set(), SHOW = 300, OPEN = null, DET = null, BUSY = false;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const gbp0 = n => '£' + Math.round(Number(n || 0)).toLocaleString('en-GB');
+const num = n => Number(n || 0).toLocaleString('en-GB', { maximumFractionDigits: 1 });
+const dt = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : 'Never on record';
+const pc = n => n == null || !isFinite(n) ? '' : Math.round(n * 100) + '%';
+const CLASSES = {
+  'Active': ['Active', 'p-good'], 'Slow 6-12m': ['Slow 6-12m', 'p-warn'], 'Dead 12m+': ['Dead 12m+', 'p-bad'], 'Dead - no sale on record': ['Dead, no sale on record', 'p-bad']
+};
+const RL = { cost: 'At cost', cost5: 'Cost +5%', cost10: 'Cost +10%', cost15: 'Cost +15%', off20: '20% off web price', hold: 'Hold (leave alone)' };
+const UP = { cost: 0, cost5: .05, cost10: .10, cost15: .15 };
+const ST = { draft: ['Draft', 'p-mute'], staged: ['Staged', 'p-info'], test: ['On test site', 'p-warn'], live: ['Live', 'p-good'], ended: ['Ended', 'p-mute'] };
+const r2 = n => Math.round(n * 100) / 100;
+function priceFor(rule, it){
+  if (rule === 'hold') return null;
+  if (rule === 'off20') return it.web_price ? r2(it.web_price * .8) : null;
+  return it.cost > 0 ? r2(it.cost * (1 + UP[rule])) : null;
+}
+const toast = (m, bad) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; t.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 9000 : 5000); };
+
+function showLogin(msg){ document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; load(); }
+async function call(path, opt){
+  const r = await fetch(API + path, Object.assign({ headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, cache: 'no-store' }, opt || {}));
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json(); if (j.error) throw new Error(j.error); return j;
+}
+async function load(){
+  try {
+    const j = await call('');
+    ITEMS = j.items; ME = j.me; AS_AT = j.as_at; RULES = new Map(j.rules.map(r => [r.sku, r]));
+    render();
+  } catch (x) { if (x.message !== 'login') document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
+}
+async function reloadRules(){ const j = await call(''); ITEMS = j.items; RULES = new Map(j.rules.map(r => [r.sku, r])); render(); if (OPEN) openDrawer(OPEN, true); }
+async function post(body){
+  if (BUSY) return; BUSY = true;
+  try { const j = await call('', { method: 'POST', body: JSON.stringify(body) }); BUSY = false; return j; }
+  catch (x) { BUSY = false; if (x.message !== 'login') toast(x.message, true); throw x; }
+}
+
+// ---------- filtering ----------
+function matches(it){
+  if (CLS === 'action' && it.cls === 'Active') return false;
+  if (CLS === 'staged') { const r = RULES.get(it.sku); if (!r || r.status !== 'staged') return false; }
+  else if (CLS === 'ruled') { if (!RULES.has(it.sku)) return false; }
+  else if (CLS !== 'action' && CLS !== 'all' && it.cls !== CLS) return false;
+  if (CAT && it.category !== CAT) return false;
+  if (SUP && it.supplier !== SUP) return false;
+  if (NO_RECENT && it.recent) return false;
+  if (WEB_ONLY && !it.woo_id) return false;
+  if (NO_RULE && RULES.has(it.sku)) return false;
+  if (Q && !(it.sku + ' ' + (it.name || '') + ' ' + (it.brand || '')).toLowerCase().includes(Q)) return false;
+  return true;
+}
+function sortVal(it, k){
+  switch (k) {
+    case 'sku': return it.sku; case 'name': return (it.name || '').toLowerCase(); case 'on_hand': return it.on_hand; case 'value': return it.value;
+    case 'u3': return it.u3; case 'u6': return it.u6; case 'u12': return it.u12; case 'last_sold': return it.last_sold || '';
+    case 'web': return it.web_price ?? -1; case 'margin': return marginOf(it) ?? -9; case 'cls': return it.cls; case 'cover': return it.cover ?? 9999;
+    case 'rule': { const r = RULES.get(it.sku); return r ? (r.rule_price ?? -1) : -2; }
+    default: return 0;
+  }
+}
+const marginOf = it => (it.web_price > 0 && it.cost > 0) ? (it.web_price - it.cost) / it.web_price : null;
+function filtered(){
+  const a = ITEMS.filter(matches), { k, d } = SORT;
+  a.sort((x, y) => { const p = sortVal(x, k), q = sortVal(y, k); return (p < q ? -1 : p > q ? 1 : 0) * d || (y.value - x.value); });
+  return a;
+}
+function flagsFor(it, price){
+  const f = [];
+  if (!it.woo_id) f.push(['Not on website', 'p-mute']);
+  else if (it.web_status && it.web_status !== 'publish') f.push(['Website: ' + it.web_status, 'p-mute']);
+  if (it.cost_missing) f.push(['No cost', 'p-bad']);
+  if (it.recent && it.cls !== 'Active') f.push(['Received <6m', 'p-info']);
+  if (!it.in_sage) f.push(['Not in Sage', 'p-mute']);
+  if (price != null && it.cost > 0 && price < it.cost - .005) f.push(['Below cost', 'p-bad']);
+  if (price != null && it.web_price && price >= it.web_price - .005) f.push(['No saving vs web', 'p-warn']);
+  return f;
+}
+
+// ---------- main render ----------
+function render(){
+  const app = document.getElementById('app');
+  const tot = c => ITEMS.filter(i => c === 'all' || (c === 'action' ? i.cls !== 'Active' : i.cls === c));
+  const sum = a => a.reduce((s, i) => s + i.value, 0);
+  const T = [['action', 'Needs action', tot('action')], ['Slow 6-12m', 'Slow 6-12m', tot('Slow 6-12m')], ['Dead 12m+', 'Dead 12m+', tot('Dead 12m+')], ['Dead - no sale on record', 'No sale on record', tot('Dead - no sale on record')], ['Active', 'Active', tot('Active')]];
+  const nrule = [...RULES.values()], nd = nrule.filter(r => r.status === 'draft').length, ns = nrule.filter(r => r.status === 'staged').length;
+  const cats = [...new Set(ITEMS.map(i => i.category).filter(Boolean))].sort(), sups = [...new Set(ITEMS.map(i => i.supplier).filter(Boolean))].sort();
+  app.innerHTML = `<header><div><div class="title">Clearance</div>
+    <div class="sub">Every stocked product, aged from Sage history (to 9 Jul 2026) and Cin7 (from 10 Jul). Cost is Cin7 average cost, web price is ex VAT. ${ME.edit ? 'Saving rules only stores them in Bob, the website is not touched.' : 'View only: Denver sets the rules.'}</div></div>
+    <div><button class="btn" id="csv">Download table as CSV</button></div></header>
+  <div class="tiles">${T.map(([k, l, a]) => `<button class="tile ${CLS === k ? 'on' : ''}" data-cls="${esc(k)}"><div class="k">${l}</div><div class="v">${gbp0(sum(a))}</div><div class="s">${a.length.toLocaleString('en-GB')} products at cost</div></button>`).join('')}
+    <button class="tile ${CLS === 'ruled' || CLS === 'staged' ? 'on' : ''}" data-cls="ruled"><div class="k">Rules saved</div><div class="v">${nrule.length}</div><div class="s">${nd} draft, <span data-cls="staged" style="text-decoration:underline">${ns} staged</span></div></button></div>
+  <div class="card"><div class="filters">
+    <input type="search" id="q" placeholder="Search SKU, name, brand" value="${esc(Q)}">
+    <select id="cat"><option value="">All categories</option>${cats.map(c => `<option ${c === CAT ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <select id="sup"><option value="">All suppliers</option>${sups.map(c => `<option ${c === SUP ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <label><input type="checkbox" id="nr" ${NO_RECENT ? 'checked' : ''}> Hide received in last 6 months</label>
+    <label><input type="checkbox" id="wo" ${WEB_ONLY ? 'checked' : ''}> On website only</label>
+    <label><input type="checkbox" id="nrl" ${NO_RULE ? 'checked' : ''}> No rule yet</label>
+    <span id="count" class="muted"></span></div>
+    <div id="staged"></div>
+    <div class="scroll" style="max-height:68vh;overflow-y:auto"><table id="tbl"></table></div>
+    <div id="more" style="padding-top:10px"></div></div>
+  <div id="bar"></div>`;
+  app.querySelectorAll('[data-cls]').forEach(b => b.onclick = e => { CLS = (e.target.dataset && e.target.dataset.cls) || b.dataset.cls; SHOW = 300; render(); });
+  const bind = (id, fn) => { const e = document.getElementById(id); e.oninput = e.onchange = fn; };
+  bind('q', e => { Q = e.target.value.trim().toLowerCase(); SHOW = 300; renderTable(); });
+  bind('cat', e => { CAT = e.target.value; SHOW = 300; renderTable(); });
+  bind('sup', e => { SUP = e.target.value; SHOW = 300; renderTable(); });
+  bind('nr', e => { NO_RECENT = e.target.checked; SHOW = 300; renderTable(); });
+  bind('wo', e => { WEB_ONLY = e.target.checked; SHOW = 300; renderTable(); });
+  bind('nrl', e => { NO_RULE = e.target.checked; SHOW = 300; renderTable(); });
+  document.getElementById('csv').onclick = csv;
+  renderTable();
+}
+function renderTable(){
+  const rows = filtered(), shown = rows.slice(0, SHOW);
+  const cols = [['', 'nosort'], ['sku', 'SKU'], ['name', 'Product'], ['on_hand', 'Stock', 'r'], ['value', 'Cost value', 'r'], ['u3', '3m', 'r'], ['u6', '6m', 'r'], ['u12', '12m', 'r'], ['last_sold', 'Last sold'], ['cover', 'Cover (mths)', 'r'], ['web', 'Web price', 'r'], ['margin', 'Margin', 'r'], ['cls', 'Status'], ['rule', 'Clearance rule']];
+  const allSel = rows.length && rows.every(i => SEL.has(i.sku));
+  document.getElementById('count').textContent = `${rows.length.toLocaleString('en-GB')} products, ${gbp0(rows.reduce((s, i) => s + i.value, 0))} at cost`;
+  const stg = document.getElementById('staged');
+  stg.innerHTML = CLS === 'staged' ? `<div class="warnbox"><b>Staged preview.</b> These are the rules ready to go. Pushing to the test site needs the test site URL and API keys, and pushing to the live site needs Denver's separate go-ahead, so neither button works yet.
+    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn" disabled>Push to test site</button><button class="btn" disabled>Push to live site</button></div></div>` : '';
+  document.getElementById('tbl').innerHTML = `<tr>${cols.map(([k, l, c]) => k === '' ? `<th class="nosort"><input type="checkbox" id="all" ${allSel ? 'checked' : ''} title="Select everything the filters show"></th>` :
+    `<th class="${c || ''}" data-k="${k}">${l}${SORT.k === k ? (SORT.d < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr>` +
+    shown.map(it => {
+      const r = RULES.get(it.sku), cl = CLASSES[it.cls], m = marginOf(it), price = r ? r.rule_price : null, fl = flagsFor(it, price).slice(0, 3);
+      const ruleCell = r ? `<b>${RL[r.rule] || r.rule}</b>${price != null ? ' ' + gbp(price) : ''} <span class="pill ${ST[r.status][1]}">${ST[r.status][0]}</span>`
+        : it.sug ? `<span class="muted">Suggest: ${RL[it.sug.rule]}${it.sug.rule !== 'hold' && priceFor(it.sug.rule, it) != null ? ' ' + gbp(priceFor(it.sug.rule, it)) : ''}</span>` : '';
+      return `<tr class="row ${SEL.has(it.sku) ? 'sel' : ''}" data-sku="${esc(it.sku)}"><td><input type="checkbox" class="cb" ${SEL.has(it.sku) ? 'checked' : ''}></td>
+        <td class="n"><b>${esc(it.sku)}</b></td><td>${esc(it.name)}<div class="sub" style="margin:0">${esc(it.brand || '')}${it.brand && it.category ? ' · ' : ''}${esc(it.category || '')}</div></td>
+        <td class="n r">${num(it.on_hand)}</td><td class="n r"><b>${gbp0(it.value)}</b></td><td class="n r">${num(it.u3)}</td><td class="n r">${num(it.u6)}</td><td class="n r">${num(it.u12)}</td>
+        <td class="n">${dt(it.last_sold)}${it.last_src ? `<div class="sub" style="margin:0">${esc(it.last_src)}</div>` : ''}</td><td class="n r">${it.cover == null ? '' : num(it.cover)}</td>
+        <td class="n r">${it.web_price == null ? '<span class="muted">none</span>' : gbp(it.web_price)}</td><td class="n r ${m != null && m < 0 ? 'bad' : ''}">${pc(m)}</td>
+        <td><span class="pill ${cl[1]}">${cl[0]}</span><div style="margin-top:3px">${fl.map(([t, c]) => `<span class="pill ${c}" style="margin-right:3px">${t}</span>`).join('')}</div></td><td>${ruleCell}</td></tr>`;
+    }).join('') || `<tr><td colspan="14" class="muted" style="padding:20px">Nothing matches those filters.</td></tr>`;
+  document.getElementById('more').innerHTML = rows.length > shown.length ? `<button class="btn" id="showmore">Show 300 more (${(rows.length - shown.length).toLocaleString('en-GB')} not shown)</button>` : '';
+  const sm = document.getElementById('showmore'); if (sm) sm.onclick = () => { SHOW += 300; renderTable(); };
+  document.querySelectorAll('#tbl th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; SORT = { k, d: SORT.k === k ? -SORT.d : (k === 'sku' || k === 'name' || k === 'cls' ? 1 : -1) }; renderTable(); });
+  document.getElementById('all').onclick = e => { rows.forEach(i => e.target.checked ? SEL.add(i.sku) : SEL.delete(i.sku)); renderTable(); };
+  document.querySelectorAll('#tbl tr.row').forEach(tr => {
+    tr.onclick = e => { if (e.target.classList.contains('cb')) { const s = tr.dataset.sku; e.target.checked ? SEL.add(s) : SEL.delete(s); tr.classList.toggle('sel', e.target.checked); renderBar(); return; } openDrawer(tr.dataset.sku); };
+  });
+  renderBar();
+}
+function renderBar(){
+  const bar = document.getElementById('bar'); if (!bar) return;
+  if (!SEL.size || !ME.edit) { bar.innerHTML = ''; bar.className = ''; return; }
+  const sel = ITEMS.filter(i => SEL.has(i.sku)), val = sel.reduce((s, i) => s + i.value, 0);
+  bar.className = 'bar';
+  bar.innerHTML = `<b>${sel.length.toLocaleString('en-GB')} selected</b><span class="muted">${gbp0(val)} at cost</span>
+    <select id="brule">${Object.keys(RL).map(k => `<option value="${k}">${RL[k]}</option>`).join('')}</select>
+    <button class="btn go" id="bapply">Apply rule</button><button class="btn" id="bsug">Apply suggested</button>
+    <button class="btn" id="bstage">Stage</button><button class="btn" id="bunstage">Unstage</button><button class="btn no" id="bclear">Clear rules</button>
+    <button class="btn" id="bnone">Deselect all</button>`;
+  const go = async (body, label) => { try { const j = await post(Object.assign({ skus: [...SEL] }, body)); if (!j) return; toast(label(j)); await reloadRules(); } catch (e) {} };
+  document.getElementById('bapply').onclick = () => go({ action: 'save_rules', rule: document.getElementById('brule').value }, j => `Saved ${j.saved} rule(s) as drafts.${j.skipped_locked_or_none ? ' Skipped ' + j.skipped_locked_or_none + ' (already pushed).' : ''}${j.no_price ? ' ' + j.no_price + ' had no cost or web price to work from, so no rule.' : ''}`);
+  document.getElementById('bsug').onclick = () => go({ action: 'apply_suggested' }, j => `Applied the suggested rule to ${j.saved} product(s). ${j.skipped_locked_or_none} had no suggestion (Active) or are already pushed.`);
+  document.getElementById('bstage').onclick = () => go({ action: 'stage' }, j => `Staged ${j.changed}.${j.blocked_below_cost ? ' ' + j.blocked_below_cost + ' blocked: price is below cost.' : ''}${j.hold_or_no_price ? ' ' + j.hold_or_no_price + ' are Hold or have no price.' : ''}`);
+  document.getElementById('bunstage').onclick = () => go({ action: 'unstage' }, j => `Moved ${j.changed} back to draft.`);
+  document.getElementById('bclear').onclick = () => { if (confirm('Clear the saved rules for ' + SEL.size + ' product(s)? Drafts and staged only; anything already pushed is left alone.')) go({ action: 'clear' }, j => `Cleared ${j.cleared} rule(s).`); };
+  document.getElementById('bnone').onclick = () => { SEL.clear(); renderTable(); };
+}
+
+// ---------- pop-out ----------
+async function openDrawer(sku, keep){
+  OPEN = sku; const it = ITEMS.find(i => i.sku === sku); if (!it) return;
+  const d = document.getElementById('drawer'); d.style.display = 'block';
+  if (!keep) d.scrollTop = 0;
+  drawBody(it, null);
+  try { const j = await call('?sku=' + encodeURIComponent(sku)); if (OPEN === sku) drawBody(it, j); } catch (e) {}
+}
+function drawBody(it, det){
+  const d = document.getElementById('drawer'), r = RULES.get(it.sku), cl = CLASSES[it.cls], m = marginOf(it);
+  const locked = r && !['draft', 'staged'].includes(r.status);
+  const opts = Object.keys(RL).map(k => {
+    const p = priceFor(k, it), mg = p && p > 0 && it.cost > 0 ? (p - it.cost) / p : null, below = p != null && it.cost > 0 && p < it.cost - .005, nosave = p != null && it.web_price && p >= it.web_price - .005;
+    const on = r ? r.rule === k : (it.sug && it.sug.rule === k);
+    return `<label class="opt ${r && r.rule === k ? 'on' : ''}"><input type="radio" name="rl" value="${k}" ${r && r.rule === k ? 'checked' : ''} ${!ME.edit || locked ? 'disabled' : ''}>
+      <span>${RL[k]}${it.sug && it.sug.rule === k && !r ? ' <span class="pill p-info">suggested</span>' : ''}${below ? ' <span class="pill p-bad">below cost</span>' : ''}${nosave ? ' <span class="pill p-warn">no saving</span>' : ''}${k !== 'hold' && p == null ? ' <span class="muted">(needs ' + (k === 'off20' ? 'a web price' : 'a cost') + ')</span>' : ''}</span>
+      <span class="n">${p != null ? '<b>' + gbp(p) + '</b>' + (mg != null ? ' <span class="muted">' + pc(mg) + ' margin</span>' : '') : ''}</span></label>`;
+  }).join('');
+  const mx = det ? Math.max(1, ...det.months.map(x => Number(x.units))) : 1;
+  d.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><div><div class="title" style="font-size:30px">${esc(it.sku)}</div><div>${esc(it.name)}</div>
+      <div class="sub">${esc(it.brand || '')}${it.brand && it.supplier ? ' · ' : ''}${esc(it.supplier || '')}${it.category ? ' · ' + esc(it.category) : ''}</div></div><button class="btn" id="dx" style="height:36px">Close</button></div>
+    <div style="margin:10px 0"><span class="pill ${cl[1]}">${cl[0]}</span> ${flagsFor(it, r ? r.rule_price : null).map(([t, c]) => `<span class="pill ${c}">${t}</span>`).join(' ')}</div>
+    ${it.recent && it.cls !== 'Active' ? `<div class="warnbox">Stock came in within the last 6 months (last received ${dt(it.last_received)}), so low sales may just mean it hasn't had time yet.</div>` : ''}
+    ${!it.in_sage ? `<div class="warnbox">This SKU isn't in the Sage data, so "dead" is only proven back to 10 Jul 2026 from Cin7.</div>` : ''}
+    <div class="facts"><div class="k">Stock</div><div><b>${num(it.on_hand)}</b> ${esc(it.uom || '')} (Bromham ${num(it.bromham)}, Wootton Bassett ${num(it.wb)})</div>
+      <div class="k">Allocated / on order</div><div>${num(it.allocated)} / ${num(it.on_order)}</div>
+      <div class="k">Cost</div><div>${it.cost_missing ? '<span class="bad">None in Cin7</span>' : gbp(it.cost) + ' each'} · value <b>${gbp(it.value)}</b></div>
+      <div class="k">Web price (ex VAT)</div><div>${it.web_price == null ? 'Not on the website' : gbp(it.web_price) + (m != null ? ' · margin ' + pc(m) : '')}</div>
+      <div class="k">Last sold</div><div>${dt(it.last_sold)}${it.last_src ? ' (' + esc(it.last_src) + ')' : ''}</div>
+      <div class="k">Units sold</div><div>3m <b>${num(it.u3)}</b> · 6m <b>${num(it.u6)}</b> · 12m <b>${num(it.u12)}</b></div>
+      <div class="k">Months of cover</div><div>${it.cover == null ? 'No sales to measure against' : num(it.cover)}</div></div>
+    <div class="k" style="margin-top:14px">Units by month</div>
+    ${det ? (det.months.length ? det.months.map(x => `<div class="mbar"><span>${new Date(x.month + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })}</span><span><i class="${x.src === 'Cin7' ? '' : 's'}" style="width:${Math.max(2, Math.round(Math.max(0, Number(x.units)) / mx * 100))}%"></i></span><span class="r">${num(x.units)}</span></div>`).join('') + '<div class="sub">Amber = Sage (to 9 Jul), blue = Cin7 (from 10 Jul)</div>' : '<div class="sub">No sales in the last 12 months.</div>') : '<div class="sub">Loading…</div>'}
+    <div class="k" style="margin-top:16px">Clearance rule</div>
+    ${r ? `<div class="sub">Saved by ${esc(r.set_by || '')}: <span class="pill ${ST[r.status][1]}">${ST[r.status][0]}</span>${r.note ? ' · ' + esc(r.note) : ''}</div>` : '<div class="sub">No rule saved yet.</div>'}
+    <div style="margin-top:8px">${opts}</div>
+    ${ME.edit && !locked ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn go" id="dsave">Save rule</button>${r ? '<button class="btn no" id="dclear">Clear rule</button>' : ''}</div><div class="sub">Saving stores a draft in Bob. Nothing changes on the website.</div>` : (locked ? '<div class="sub">This one has already been pushed, so it can\'t be edited here.</div>' : '')}
+    ${det && det.events.length ? `<div class="k" style="margin-top:16px">History</div>${det.events.map(e => `<div class="sub">${new Date(e.at).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(e.actor)} · ${esc(e.action.replace('_', ' '))}</div>`).join('')}` : ''}`;
+  document.getElementById('dx').onclick = () => { d.style.display = 'none'; OPEN = null; };
+  const sv = document.getElementById('dsave');
+  if (sv) sv.onclick = async () => {
+    const c = d.querySelector('input[name=rl]:checked'); if (!c) return toast('Pick a rule first.', true);
+    try { const j = await post({ action: 'save_rules', skus: [it.sku], rule: c.value }); if (!j) return; toast(j.saved ? 'Saved as a draft.' : 'Not saved: that rule needs a cost or web price.', !j.saved); await reloadRules(); } catch (e) {}
+  };
+  const cr = document.getElementById('dclear'); if (cr) cr.onclick = async () => { try { const j = await post({ action: 'clear', skus: [it.sku] }); if (j) { toast('Rule cleared.'); await reloadRules(); } } catch (e) {} };
+}
+function csv(){
+  const rows = filtered(), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['SKU', 'Product', 'Brand', 'Category', 'Supplier', 'Stock', 'Cost each', 'Cost value', 'Units 3m', 'Units 6m', 'Units 12m', 'Last sold', 'Last sold source', 'Web price ex VAT', 'Status', 'Rule', 'Rule price', 'Rule status'];
+  const out = [head.map(q).join(',')].concat(rows.map(i => { const r = RULES.get(i.sku); return [i.sku, i.name, i.brand, i.category, i.supplier, i.on_hand, i.cost, i.value, i.u3, i.u6, i.u12, i.last_sold, i.last_src, i.web_price, i.cls, r ? RL[r.rule] : '', r ? r.rule_price : '', r ? r.status : ''].map(q).join(','); }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv' })); a.download = 'clearance-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+}
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+</body>
+</html>
