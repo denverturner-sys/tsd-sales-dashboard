@@ -93,6 +93,7 @@ tr.xcan td{opacity:.5} tr.xcan .ono{text-decoration:line-through} .st.hold{backg
 <script src="activity.js?v=20261113143211"></script>
 <script src="pay.js?v=20261113143211"></script>
 <script src="hold.js?v=20261130a"></script>
+<script src="direct.js?v=20261222a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/orders';
 const WH_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/warehouse';
@@ -160,6 +161,7 @@ function shell(){
   document.getElementById('sl').onchange = e => { loc = e.target.value; load(); }; document.getElementById('ss').onchange = e => { status = e.target.value; load(); };
 }
 if (window.TSDHold) TSDHold.setToken(() => token);
+if (window.TSDDirect) TSDDirect.setToken(() => token);
 const holdMap = () => window.TSDHold ? TSDHold.api('?map=1').then(j => j.map || {}).catch(() => HM) : Promise.resolve({});
 async function load(){
   try { const [d, hm] = await Promise.all([api('?q=' + encodeURIComponent(q) + '&loc=' + encodeURIComponent(loc) + '&status=' + status), holdMap()]); D = d; HM = hm; draw(); }
@@ -232,14 +234,15 @@ async function openOrder(ref){
       <table class="ol"><tr><th>SKU</th><th>Description</th><th class="r">Qty</th>${P ? '<th class="r">Unit price</th><th class="r">Total ex VAT</th>' : ''}</tr>${li}</table>
       ${P ? `<div class="tot"><div><span>Products</span><span>${gbp(prod)}</span></div>${Math.abs(other) > 0.004 ? `<div><span>Delivery / other</span><span>${gbp(other)}</span></div>` : ''}<div><span>Total ex VAT</span><span>${gbp(net)}</span></div><div><span>VAT (20%)</span><span>${gbp(net * 0.2)}</span></div><div class="g"><span>Total inc VAT</span><span>${gbp(net * 1.2)}</span></div></div>` : ''}
       ${printBlock(j)}
-      <div id="holdhost"></div><div id="whhost">${whBlock(j)}</div>
+      <div id="dirhost"></div><div id="holdhost"></div><div id="whhost">${whBlock(j)}</div>
       <div class="sub">${o.qty != null ? o.qty + ' items' : ''}${o.weight ? ' · approx ' + Math.round(+o.weight) + ' kg' : ''}</div>
       <div id="payhost"></div>
-      <div class="row"><button class="pbtn" id="vhold" style="display:none">Hold order</button><button class="pbtn" id="vpr">Print…</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+      <div class="row"><button class="pbtn" id="vhold" style="display:none">Hold order</button><button class="pbtn" id="vdir" style="display:none">Gone direct</button><button class="pbtn" id="vpr">Print…</button><button class="btn" onclick="closeModal()">Close</button></div>`);
     if (o.id && window.TSDPay) TSDPay.panel(document.getElementById('payhost'), { token: () => token, saleId: o.id, toast, quiet: true });   // payment links (only shows for people with the New sale screen)
     document.getElementById('mbox').style.maxWidth = '1000px'; document.getElementById('mbox').style.maxHeight = '92vh'; document.getElementById('mbox').style.overflow = 'auto';
     wireWh(j);
     holdPanel(o, j);
+    directPanel(o, j);
     document.getElementById('vpr').onclick = () => { if (!D) return toast('Print from the order list'); printDlg({ id: o.id, no: o.no, customer: o.customer }); };
   } catch(x){ if (x.message === 'login') return; modal(`<div class="sub">${esc(x.message)}</div><div class="row"><button class="btn" onclick="closeModal()">Close</button></div>`); }
 }
@@ -258,6 +261,26 @@ function holdPill(o){
 function gotoHeld(){
   try { if (window.parent !== window) { window.parent.postMessage({ tsdGoto: { screen: 'held' } }, location.origin); return; } } catch(e){}
   location.href = 'held.html';
+}
+// 22 Dec: gone direct (direct.js). Shows the PO it went direct on, or the button to mark it.
+async function directPanel(o, j){
+  if (!window.TSDDirect || !o.id) return;
+  const host = document.getElementById('dirhost');
+  let r; try { r = await TSDDirect.api('?sale=' + encodeURIComponent(o.id)); } catch(e){ return; }
+  if (!host || host !== document.getElementById('dirhost')) return;   // a different pop-up is open now
+  const m = r.mark, can = !!r.can, b = document.getElementById('vdir');
+  const again = () => { openOrder({ id: o.id }); load(); };
+  if (!m) {
+    if (can && j.where !== 'done' && b) { b.style.display = ''; b.onclick = () => { TSDDirect.onDone = again; TSDDirect.open({ id: o.id, no: o.no, customer: o.customer }); }; }
+    return;
+  }
+  host.innerHTML = `<div class="dn" style="background:var(--panel2);border-color:var(--accent)"><div class="k">Gone direct</div>
+    <b>The supplier is delivering this straight to the customer${m.po ? ' on ' + esc(m.po) : ''}.</b> It's off Backorders and every warehouse screen.
+    ${m.by_hand ? `<br><span class="sub">Marked by ${esc(m.by || '')}${m.at ? ', ' + esc(when(m.at)) : ''}</span>` : '<br><span class="sub">Matched automatically from a drop-ship PO in Cin7</span>'}
+    ${m.note ? `<div style="margin-top:6px">“${esc(m.note)}”</div>` : ''}
+    <div class="sub" style="margin-top:6px">Complete the order in Cin7 once it's been delivered.</div>
+    ${can && m.by_hand ? '<div style="margin-top:10px"><button class="pbtn" id="dundo">Not going direct after all</button></div>' : ''}</div>`;
+  const u = document.getElementById('dundo'); if (u) u.onclick = () => { TSDDirect.onDone = again; TSDDirect.undo({ id: o.id, no: o.no }); };
 }
 async function holdPanel(o, j){
   if (!window.TSDHold || !o.id) return;
