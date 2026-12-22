@@ -126,7 +126,10 @@ function setupView(){
   };
   const nB = Object.keys(SET.brands).length, nC = Object.keys(SET.categories).length;
   const runs = META.runs.filter(r => r.status !== 'cancelled');
-  return `<div class="card"><div class="k">1. Set the rise</div>
+  const open = runs.find(r => ['preview', 'paused', 'applying', 'reverting'].includes(r.status));
+  const banner = open ? `<div class="box"><b>Run #${open.id} is ${open.status === 'preview' ? 'ready to test' : (STATUS[open.status] || [open.status])[0].toLowerCase()}</b> (${esc(open.settings.pct)}%, ${int(open.counts.changing)} products). The one-product test and the RAISE button are inside the run.
+    <button class="btn go" data-run="${open.id}" style="margin-left:8px">Open run #${open.id}</button></div>` : '';
+  return banner + `<div class="card"><div class="k">1. Set the rise</div>
     <div class="row2"><label>Rise for everything <input type="number" id="pct" step="0.5" min="0.5" max="15" value="${SET.pct}"> %</label>
       <label><input type="checkbox" id="exc" ${SET.exclude_clearance ? 'checked' : ''}> Skip clearance items</label>
       <label><input type="checkbox" id="exs" ${SET.exclude_sale ? 'checked' : ''}> Skip anything on sale on the website</label></div>
@@ -190,6 +193,7 @@ function runView(){
     <div class="sub">Rise ${esc(s.pct)}% · ${s.exclude_clearance ? 'clearance skipped' : 'clearance included'} · ${s.exclude_sale ? 'sale items skipped' : 'sale items included'} · rounded up to 5p${ov ? ' · ' + ov : ''}</div>
     ${r.note ? `<div class="box">${esc(r.note)}</div>` : ''}
     ${['applying', 'reverting', 'paused', 'applied', 'reverted'].includes(r.status) ? `<div class="prog"><i style="width:${pctDone}%"></i></div><div class="sub">${r.status === 'reverting' || r.status === 'reverted' ? int(c.reverted) + ' put back' : int(c.done) + ' of ' + int(total) + ' raised'}${Number(c.error || 0) ? ` · <span class="bad">${int(c.error)} errors</span>` : ''}. Page refreshes itself every 15 seconds while it runs.</div>` : ''}
+    ${r.status === 'preview' && ME.edit ? `<div class="sub" style="margin-top:10px"><b>To test:</b> click any product in the list below so it goes yellow, then press "Test on the selected product".${SEL ? ' <span class="good">Product picked.</span>' : ''}</div>` : ''}
     <div class="row2" style="margin-top:10px">${actions}</div>${ask}${test}</div>
   <div class="tiles">
     <div class="tile"><div class="v">${int(total)}</div><div class="s">products going up</div></div>

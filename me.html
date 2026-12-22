@@ -434,7 +434,7 @@ function buildNav(j){
   // 18 Dec: Clearance manager (dead and slow stock). Denver edits, Morgan views; the clearance API enforces it (ea_settings.clearance_access). Admins can open it too.
   if (admin || (j.me && ['Denver', 'Morgan'].includes(j.me.name))) SCREENS.set('clearance', { id: 'clearance', name: 'Clearance', url: './clearance.html?v=20261218b' });
   // 22 Dec: Price rise (raises Cin7 Price Tier 1). Admins only; the pricerise API also checks ea_settings.pricerise_access before anything changes.
-  if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261222a' });
+  if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261222b' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
