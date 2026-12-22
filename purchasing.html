@@ -143,6 +143,7 @@ a.solink{color:inherit;text-decoration:underline dotted;cursor:pointer}a.solink:
 <div id="toast"></div>
 <script src="auth.js?v=20261117153728"></script>
 <script src="activity.js?v=20261117153728"></script>
+<script src="direct.js?v=20261222a"></script>
 <script>
 const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/purchasing';
 const ME_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/me';
@@ -239,6 +240,7 @@ async function refresh(full){
 function start(){
   document.getElementById('login').style.display = 'none';
   document.getElementById('app').style.display = 'block';
+  if (window.TSDDirect) TSDDirect.ready().then(ok => { if (ok && M) render(); });
   refresh(); clearInterval(timer); timer = setInterval(() => { if (document.getElementById('modal').style.display !== 'flex' && !document.activeElement?.matches('input,textarea,select')) refresh(); }, 60000);
 }
 async function setTab(t){
@@ -586,10 +588,12 @@ function renderBackorders(){
     ${ringBox(false)}</div>`;
 }
 
-// ---------- going direct (16 Dec, Toby): supplier delivers straight to the customer, so it isn't a backorder for us to send ----------
-// Marked orders leave the Backorders list, its counts, the dispatch board and the morning email. They stay under the "Going direct" filter
-// until they're finished in Cin7. The button only shows once the database side is in (M.direct comes back with the main view).
+// ---------- gone direct (16 Dec Toby, 22 Dec Denver): supplier delivers straight to the customer, so it isn't a backorder for us to send ----------
+// Marked orders (with the PO number) leave Backorders, its counts, the release queue, every warehouse screen and the backorder-ready
+// emails. They stay under the "Going direct" filter until they're finished in Cin7. Shared pop-up: direct.js.
+if (window.TSDDirect) { TSDDirect.setToken(() => token); TSDDirect.onDone = () => refresh(); }
 const hasDirect = () => Array.isArray(M?.direct);
+const canDirect = () => hasDirect() && window.TSDDirect && TSDDirect.ok;
 function directList(){
   const q = boSearch.toLowerCase();
   return (M.direct || []).filter(d => !q || [d.no, d.customer, d.po].some(x => String(x || '').toLowerCase().includes(q)));
@@ -597,21 +601,13 @@ function directList(){
 function directTable(){
   const list = directList();
   if (!list.length) return '<div class="empty">No open orders are marked as going direct.</div>';
-  return `<table><thead><tr><th>Order</th><th>Customer</th><th>Status in Cin7</th><th>Why it's here</th><th></th></tr></thead><tbody>
+  return `<table><thead><tr><th>Order</th><th>Customer</th><th>PO</th><th>Status in Cin7</th><th>Marked</th><th></th></tr></thead><tbody>
     ${list.map(d => `<tr><td><b>${soLink(d.no)}</b><div class="muted">${dmy(d.order_date)}</div></td><td>${esc(d.customer)}</td>
+      <td><b>${esc(d.po || '—')}</b></td>
       <td>${esc(String(d.status || '').toLowerCase())}<div class="muted">${esc(String(d.ship_status || '').toLowerCase())}</div></td>
-      <td>${esc(d.reason || '')}${d.po ? `<div class="muted">${esc(d.po)}</div>` : ''}</td>
-      <td>${d.by_hand && !SVC() ? `<button class="btn sm" onclick="setDirect('${d.id}','${esc(d.no)}',false)">Put back on Backorders</button>` : ''}</td></tr>`).join('')}
+      <td>${d.by_hand ? `${esc(d.by || '')}${d.at ? `<div class="muted">${dmy(String(d.at).slice(0, 10))}</div>` : ''}` : '<span class="muted">Matched from a drop-ship PO</span>'}${d.note ? `<div class="muted">“${esc(d.note)}”</div>` : ''}</td>
+      <td>${d.by_hand && canDirect() ? `<button class="btn sm" onclick="TSDDirect.undo({id:'${d.id}', no:'${esc(d.no)}'})">Put back</button>` : ''}</td></tr>`).join('')}
   </tbody></table>`;
-}
-async function setDirect(id, no, on){
-  if (on && !confirm(`Mark ${no} as going direct?\n\nThe whole order comes off Backorders and the dispatch board. Only do this if everything left on it is coming straight from the supplier.`)) return;
-  try {
-    const r = await fetch(API.replace('/purchasing', '/bo_direct'), {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token}, body: JSON.stringify({ref:id, on})});
-    if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); return; }
-    const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong');
-    toast(on ? `${no} marked as going direct` : `${no} is back on Backorders`); await refresh();
-  } catch(x){ toast(x.message); }
 }
 
 // ---------- new backorders: ring the customer ----------
@@ -676,7 +672,7 @@ function boTable(list, compact){
         ${b.owner === me?.name ? `<button class="btn sm" onclick="boContact('${b.id}','unclaim','${esc(b.no)}')">Let go</button>` : `<button class="btn sm" onclick="boContact('${b.id}','claim','${esc(b.no)}')">${b.owner ? 'Take over' : 'Mine'}</button>`}
         ${b.contacted_at ? `<button class="btn sm" onclick="custUpdated('${b.id}')">Customer updated</button>` : `<button class="btn sm go" onclick="boContact('${b.id}','contacted','${esc(b.no)}')">Rang them</button>`}
         <button class="btn sm" onclick="addNote('${b.id}','${esc(b.no)}')">Note</button>
-        ${SVC() || !hasDirect() ? '' : `<button class="btn sm" title="The supplier is delivering this straight to the customer" onclick="setDirect('${b.id}','${esc(b.no)}',true)">Going direct</button>`}
+        ${SVC() || !canDirect() ? '' : TSDDirect.button({ id: b.id, no: b.no, customer: b.customer }, 'btn sm')}
         ${SVC() || !(b.forced || b.pinned) ? '' : `<button class="btn sm" onclick="unpinOrder('${b.id}','${esc(b.no)}')">Take off list</button>`}</div></td>`}</tr>
       ${open && !compact ? `<tr class="detail"><td colspan="6">${boDetail(b)}</td></tr>` : ''}`;
   }).join('')}</tbody></table>`;

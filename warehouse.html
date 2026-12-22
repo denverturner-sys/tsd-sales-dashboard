@@ -8,6 +8,7 @@
 <script>{ const q = new URLSearchParams(location.search); if (q.get('tab') === 'collections') document.querySelector('link[rel=manifest]').href = q.get('loc') === 'wb' ? 'manifest-collections-wb.json' : 'manifest-collections.json'; }</script>
 <script src="wh-auth.js?v=20261118182011"></script>
 <script src="hold.js?v=20261130a"></script>
+<script src="direct.js?v=20261222a"></script>
 <script src="note.js?v=20261118182011"></script>
 <script src="activity.js?v=20261118182011"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -280,6 +281,11 @@ if (window.TSDHold) {
   TSDHold.onDone = id => { hidden.add(id); if (data) render(); load(); };
   TSDHold.ready().then(ok => { if (ok && data) render(); });
 }
+// 22 Dec: Gone direct (see direct.js), same rule: office logins only, never a shared warehouse screen.
+if (window.TSDDirect) {
+  TSDDirect.onDone = id => { hidden.add(id); if (data) render(); load(); };
+  TSDDirect.ready().then(ok => { if (ok && data) render(); });
+}
 
 async function load(){
   try {
@@ -359,6 +365,7 @@ function card(o){
           <button class="priobtn" data-id="${o.id}" data-no="${esc(o.no || '')}" data-on="${o.priority ? '0' : '1'}">${o.priority ? 'Unflag priority' : 'Flag as priority – due today'}</button>
           ${DC() ? `<button class="backbtn" data-id="${o.id}">Back to the release queue</button>` : ''}`}
           ${window.TSDHold ? TSDHold.button(o, 'holdbtn holdalt') : ''}
+          ${window.TSDDirect ? TSDDirect.button(o, 'holdbtn holdalt') : ''}
           <button class="notebtn" data-id="${o.id}" data-kind="${COLL ? 'collection' : 'delivery'}">Print note</button>
           ${COLL ? '' : `<button class="notebtn lblbtn" data-id="${o.id}">Address label</button>`}
         </div>
