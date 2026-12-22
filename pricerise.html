@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Price rise · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Price rise (22 Dec 2026, Denver). Raises Cin7 Price Tier 1. The website, accounts and the counter all sell from Tier 1, so one rise moves every channel.
+   Build a preview (reads Cin7, changes nothing) -> test one product -> type RAISE to start. A job then updates ~75 products a minute. Undo puts the old prices back.
+   The API (function: pricerise) enforces who can see and who can change prices. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF; --warn:#E9C46A;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select{font-family:inherit;font-size:14px}
+.wrap{padding:16px 20px 60px;max-width:1400px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;min-width:0}
+.k{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.p-good{background:rgba(125,219,152,.18);color:var(--good)} .p-bad{background:rgba(255,122,107,.18);color:var(--bad)}
+.p-warn{background:rgba(233,196,106,.18);color:var(--warn)} .p-info{background:rgba(142,197,255,.18);color:var(--blue)} .p-mute{background:var(--panel2);color:var(--muted)}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ink)} .btn.go{background:var(--accent);color:#151617;border-color:var(--accent)} .btn.no{color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=number],input[type=search],input[type=text],select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input[type=number]{width:80px}
+.row2{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.row2 label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.tile .v{font-family:var(--num);font-size:32px;line-height:1.1} .tile .s{color:var(--muted);font-size:12px}
+.ov{max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px}
+.ovr{display:grid;grid-template-columns:1fr 60px 120px 70px;gap:8px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);font-size:13.5px}
+.ovr.set{background:rgba(238,209,7,.07)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:900px){.two{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700;white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td.r,th.r{text-align:right} td.n{white-space:nowrap}
+tr.row{cursor:pointer} tr.row:hover td{background:var(--panel2)} tr.row.sel td{background:rgba(238,209,7,.12)}
+.scroll{overflow-x:auto;max-height:620px;overflow-y:auto}
+.prog{height:14px;background:var(--panel2);border-radius:8px;overflow:hidden;margin:8px 0} .prog i{display:block;height:100%;background:var(--accent)}
+.box{background:rgba(233,196,106,.12);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
+.box.bad{background:rgba(255,122,107,.12)}
+.muted{color:var(--muted)} .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+#msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:9px 16px;z-index:60;display:none;max-width:90vw}
+a{color:var(--blue)}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none"><div id="msg">Loading…</div></div>
+<div id="toast"></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/pricerise';
+const mem = {};
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
+let token = store.get('tsd_me_token');
+let META = null, RUN = null, ME = { edit: false };
+let VIEW = 'setup', BUSY = false, ASK = null, TEST = null, SEL = null;
+let SET = { pct: 2, exclude_clearance: true, exclude_sale: true, brands: {}, categories: {} };
+let BQ = '', CQ = '', IQ = '', IF = 'changing', SHOW = 300, POLL = null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const gbp0 = n => '£' + Math.round(Number(n || 0)).toLocaleString('en-GB');
+const int = n => Number(n || 0).toLocaleString('en-GB');
+const when = d => d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const toast = (m, bad) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; t.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 9000 : 5000); };
+const STATUS = { preview: ['Preview, nothing changed yet', 'p-info'], applying: ['Raising prices…', 'p-warn'], paused: ['Paused', 'p-warn'], applied: ['Done', 'p-good'], reverting: ['Undoing…', 'p-warn'], reverted: ['Undone', 'p-mute'], cancelled: ['Binned', 'p-mute'] };
+
+function showLogin(msg){ document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; loadMeta(); }
+async function call(path, opt){
+  const r = await fetch(API + path, Object.assign({ headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, cache: 'no-store' }, opt || {}));
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json(); if (j.error) throw new Error(j.error); return j;
+}
+const post = b => call('', { method: 'POST', body: JSON.stringify(b) });
+async function loadMeta(){
+  try { META = await call('?meta=1'); ME = META.me; render(); }
+  catch (x) { if (x.message !== 'login') document.getElementById('app').innerHTML = `<div id="msg">${esc(x.message)}</div>`; }
+}
+async function openRun(id){
+  try { RUN = await call('?run=' + id); ME = RUN.me; VIEW = 'run'; SEL = null; TEST = null; ASK = null; render(); poll(); }
+  catch (x) { toast(x.message, true); }
+}
+function poll(){
+  clearTimeout(POLL);
+  if (RUN && ['applying', 'reverting'].includes(RUN.run.status)) POLL = setTimeout(() => openRunQuiet(RUN.run.id), 15000);
+}
+async function openRunQuiet(id){ try { const j = await call('?run=' + id); RUN = j; render(); poll(); } catch (x) {} }
+
+function render(){
+  const app = document.getElementById('app');
+  const head = `<header><div><div class="title">Price rise</div>
+    <div class="sub">Raises <b>Cin7 Price Tier 1</b>. The website, accounts and the counter all sell from Tier 1, so one rise moves every channel. The website picks it up through the Cin7 sync.</div></div>
+    <div class="row2">${VIEW === 'run' ? '<button class="btn" id="back">‹ Back</button>' : ''}</div></header>`;
+  app.innerHTML = head + (VIEW === 'run' ? runView() : setupView());
+  bind();
+}
+
+function setupView(){
+  const brands = META.brands.filter(([b]) => !BQ || b.toLowerCase().includes(BQ));
+  const cats = META.categories.filter(([c]) => !CQ || c.toLowerCase().includes(CQ));
+  const ovRow = (kind, name, n) => {
+    const v = SET[kind][name], mode = v === undefined ? 'def' : v === 'skip' ? 'skip' : 'pct';
+    return `<div class="ovr ${mode !== 'def' ? 'set' : ''}"><div>${esc(name)}</div><div class="muted">${int(n)}</div>
+      <select data-ov="${kind}" data-name="${esc(name)}"><option value="def" ${mode === 'def' ? 'selected' : ''}>Normal rise</option><option value="skip" ${mode === 'skip' ? 'selected' : ''}>Skip</option><option value="pct" ${mode === 'pct' ? 'selected' : ''}>Own %</option></select>
+      <div>${mode === 'pct' ? `<input type="number" step="0.5" min="0" max="15" data-ovp="${kind}" data-name="${esc(name)}" value="${esc(v)}">` : ''}</div></div>`;
+  };
+  const nB = Object.keys(SET.brands).length, nC = Object.keys(SET.categories).length;
+  const runs = META.runs.filter(r => r.status !== 'cancelled');
+  return `<div class="card"><div class="k">1. Set the rise</div>
+    <div class="row2"><label>Rise for everything <input type="number" id="pct" step="0.5" min="0.5" max="15" value="${SET.pct}"> %</label>
+      <label><input type="checkbox" id="exc" ${SET.exclude_clearance ? 'checked' : ''}> Skip clearance items</label>
+      <label><input type="checkbox" id="exs" ${SET.exclude_sale ? 'checked' : ''}> Skip anything on sale on the website</label></div>
+    <div class="sub">New prices round <b>up</b> to the next 5p, so £18.37 + 2% = £18.75. A category's own setting beats a brand's.</div></div>
+  <div class="two">
+    <div class="card"><div class="k">Brands ${nB ? `<span class="pill p-warn">${nB} changed</span>` : ''}</div>
+      <input type="search" id="bq" placeholder="Find a brand…" value="${esc(BQ)}" style="width:100%">
+      <div class="ov">${brands.map(([b, n]) => ovRow('brands', b, n)).join('') || '<div class="ovr muted">No match</div>'}</div></div>
+    <div class="card"><div class="k">Categories ${nC ? `<span class="pill p-warn">${nC} changed</span>` : ''}</div>
+      <input type="search" id="cq" placeholder="Find a category…" value="${esc(CQ)}" style="width:100%">
+      <div class="ov">${cats.map(([c, n]) => ovRow('categories', c, n)).join('') || '<div class="ovr muted">No match</div>'}</div></div>
+  </div>
+  <div class="card"><div class="k">2. Preview</div>
+    <div class="sub" style="margin-bottom:10px">Reads every active product's Tier 1 price straight from Cin7 and works out the new prices. <b>Nothing changes</b> until you test and then type RAISE. Takes about 30 seconds.</div>
+    <button class="btn go" id="build" ${ME.edit && !BUSY ? '' : 'disabled'}>${BUSY ? 'Building preview…' : 'Build preview'}</button>
+    ${ME.edit ? '' : '<span class="muted"> Only Denver can build and run price rises.</span>'}</div>
+  <div class="card"><div class="k">Past runs</div>
+    ${runs.length ? `<div class="scroll"><table><tr><th>Run</th><th>Built</th><th>By</th><th class="r">Rise</th><th class="r">Products</th><th class="r">Done</th><th>Status</th></tr>
+      ${runs.map(r => `<tr class="row" data-run="${r.id}"><td>#${r.id}</td><td class="n">${when(r.created_at)}</td><td>${esc(r.created_by)}</td><td class="r">${esc(r.settings.pct)}%</td>
+        <td class="r">${int(r.counts.changing)}</td><td class="r">${int(r.counts.done)}</td><td><span class="pill ${(STATUS[r.status] || ['', 'p-mute'])[1]}">${(STATUS[r.status] || [r.status])[0]}</span></td></tr>`).join('')}</table></div>` : '<div class="muted">None yet.</div>'}</div>`;
+}
+
+function runView(){
+  const r = RUN.run, c = RUN.counts, st = STATUS[r.status] || [r.status, 'p-mute'];
+  const total = Number(c.changing || 0), done = Number(c.done || 0) + Number(c.reverted || 0) * 0;
+  const pctDone = total ? Math.round(100 * (r.status === 'reverting' || r.status === 'reverted' ? Number(c.reverted || 0) : done) / total) : 0;
+  const exBy = Object.entries(c.excluded_by || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)}: <b>${int(n)}</b>`).join(' · ');
+  const s = r.settings || {};
+  const ov = [...Object.entries(s.brands || {}).map(([k, v]) => `${esc(k)} ${v === 'skip' ? 'skipped' : v + '%'}`), ...Object.entries(s.categories || {}).map(([k, v]) => `${esc(k)} ${v === 'skip' ? 'skipped' : v + '%'}`)].join(', ');
+  let actions = '';
+  if (ME.edit) {
+    if (r.status === 'preview') actions = `<button class="btn" id="test" ${SEL ? '' : 'disabled'}>Test on the selected product</button>
+      <button class="btn go" id="askraise">Raise ${int(Number(c.pending || 0))} prices in Cin7…</button> <button class="btn no" id="bin">Bin this preview</button>
+      ${Number(c.done || 0) ? '<button class="btn no" id="askundo">Undo the test…</button>' : ''}`;
+    if (r.status === 'applying' || r.status === 'reverting') actions = `<button class="btn" id="pause">Pause</button>`;
+    if (r.status === 'paused') actions = `<button class="btn go" id="askraise">Carry on raising…</button> <button class="btn no" id="askundo">Undo everything done so far…</button>`;
+    if (r.status === 'applied') actions = `<button class="btn no" id="askundo">Undo this rise…</button>`;
+  }
+  const ask = ASK ? `<div class="box ${ASK === 'UNDO' ? 'bad' : ''}">${ASK === 'RAISE'
+      ? `This changes Tier 1 in Cin7 for <b>${int(Number(c.pending || 0))}</b> products. Accounts, counter and (after the sync) the website all move. It runs in the background at about 75 a minute, and you can pause or undo it.`
+      : `This puts the old Tier 1 price back on every product this run changed (${int(Number(c.done || 0))} so far).`}
+      <div class="row2" style="margin-top:8px">Type <b>${ASK}</b> to confirm: <input type="text" id="conf" autocomplete="off" style="width:110px"> <button class="btn ${ASK === 'UNDO' ? 'no' : 'go'}" id="doit">${ASK === 'RAISE' ? 'Start' : 'Undo'}</button> <button class="btn" id="noask">Cancel</button></div></div>` : '';
+  const test = TEST ? `<div class="box ${TEST.ok ? '' : 'bad'}"><b>${TEST.ok ? 'Test worked' : 'Test did not stick'}:</b> ${esc(TEST.sku)} went from ${gbp(TEST.old)} to ${gbp(TEST.now)} in Cin7 (target ${gbp(TEST.new)}).
+      ${TEST.changed_fields.length ? `<div style="margin-top:6px">Every field Cin7 reports as changed:</div><table>${TEST.changed_fields.map(f => `<tr><td>${esc(f.field)}</td><td class="muted">${esc(f.before)}</td><td>→ ${esc(f.after)}</td></tr>`).join('')}</table>
+      <div class="sub">If anything other than PriceTier1 changed, stop and tell Denver before raising the rest.</div>` : ''}</div>` : '';
+  const w = RUN.web;
+  const web = Number(c.done || 0) ? `<div class="card"><div class="k">Has the website caught up?</div>
+      <div class="row2"><span class="pill p-good">${int(w.on_new_price)} at the new price</span><span class="pill p-warn">${int(w.still_old)} still at the old price</span><span class="pill p-mute">${int(w.not_on_website)} not on the website</span></div>
+      <div class="sub">Website prices as Bob last read them${w.as_at ? ' (' + when(w.as_at) + ')' : ''}. The Cin7 sync isn't instant, so give it time and check again. Filter the list to "Website still old" to chase stragglers.</div></div>` : '';
+  const items = RUN.items.filter(i => {
+    if (IF === 'changing' && i.status === 'excluded') return false;
+    if (IF === 'excluded' && i.status !== 'excluded') return false;
+    if (IF === 'error' && i.status !== 'error') return false;
+    if (IF === 'webold' && !(i.status === 'done' && i.web != null && Math.abs(i.web - i.new_price) > 0.011)) return false;
+    if (IQ) { const h = (i.sku + ' ' + i.name + ' ' + i.brand + ' ' + i.category).toLowerCase(); if (!h.includes(IQ)) return false; }
+    return true;
+  });
+  const IST = { pending: ['Waiting', 'p-info'], done: ['Raised', 'p-good'], error: ['Error', 'p-bad'], reverted: ['Undone', 'p-mute'], excluded: ['Skipped', 'p-mute'] };
+  return `<div class="card"><div class="row2" style="justify-content:space-between"><div><span class="pill ${st[1]}">${st[0]}</span> <b>Run #${r.id}</b>
+      <span class="muted">built ${when(r.created_at)} by ${esc(r.created_by)}${r.started_by ? ' · started by ' + esc(r.started_by) + ' ' + when(r.started_at) : ''}${r.undo_by ? ' · undo by ' + esc(r.undo_by) : ''}</span></div></div>
+    <div class="sub">Rise ${esc(s.pct)}% · ${s.exclude_clearance ? 'clearance skipped' : 'clearance included'} · ${s.exclude_sale ? 'sale items skipped' : 'sale items included'} · rounded up to 5p${ov ? ' · ' + ov : ''}</div>
+    ${r.note ? `<div class="box">${esc(r.note)}</div>` : ''}
+    ${['applying', 'reverting', 'paused', 'applied', 'reverted'].includes(r.status) ? `<div class="prog"><i style="width:${pctDone}%"></i></div><div class="sub">${r.status === 'reverting' || r.status === 'reverted' ? int(c.reverted) + ' put back' : int(c.done) + ' of ' + int(total) + ' raised'}${Number(c.error || 0) ? ` · <span class="bad">${int(c.error)} errors</span>` : ''}. Page refreshes itself every 15 seconds while it runs.</div>` : ''}
+    <div class="row2" style="margin-top:10px">${actions}</div>${ask}${test}</div>
+  <div class="tiles">
+    <div class="tile"><div class="v">${int(total)}</div><div class="s">products going up</div></div>
+    <div class="tile"><div class="v">${c.avg_pct == null ? '-' : Number(c.avg_pct).toFixed(2) + '%'}</div><div class="s">average rise after rounding</div></div>
+    <div class="tile"><div class="v">${gbp0(c.extra_year)}</div><div class="s">extra a year, if ${int(c.with_sales)} stocked lines sell the same as the last 12 months</div></div>
+    <div class="tile"><div class="v">${int(c.excluded)}</div><div class="s">skipped</div></div></div>
+  ${exBy ? `<div class="sub" style="margin:-6px 0 14px">Skipped: ${exBy}</div>` : ''}
+  ${web}
+  <div class="card"><div class="row2" style="margin-bottom:10px">
+      <select id="if"><option value="changing" ${IF === 'changing' ? 'selected' : ''}>Going up</option><option value="excluded" ${IF === 'excluded' ? 'selected' : ''}>Skipped</option><option value="error" ${IF === 'error' ? 'selected' : ''}>Errors</option><option value="webold" ${IF === 'webold' ? 'selected' : ''}>Website still old</option><option value="all" ${IF === 'all' ? 'selected' : ''}>Everything</option></select>
+      <input type="search" id="iq" placeholder="Search SKU, product, brand…" value="${esc(IQ)}" style="min-width:260px">
+      <span class="muted">${int(items.length)} products${r.status === 'preview' ? ' · click a row to pick it for the test' : ''}</span></div>
+    <div class="scroll"><table><tr><th>SKU</th><th>Product</th><th>Brand</th><th>Category</th><th class="r">Tier 1 now</th><th class="r">New</th><th class="r">Rise</th><th class="r">Sold 12m</th><th>Status</th>${Number(c.done || 0) ? '<th class="r">Website</th>' : ''}</tr>
+    ${items.slice(0, SHOW).map(i => `<tr class="row ${SEL === i.product_id ? 'sel' : ''}" data-pid="${esc(i.product_id)}" data-st="${i.status}"><td class="n"><b>${esc(i.sku)}</b></td><td>${esc(i.name)}</td><td>${esc(i.brand)}</td><td>${esc(i.category)}</td>
+      <td class="r n">${gbp(i.old_price)}</td><td class="r n">${i.status === 'excluded' ? '' : '<b>' + gbp(i.new_price) + '</b>'}</td><td class="r n">${i.status === 'excluded' ? '' : Number(i.pct).toFixed(2) + '%'}</td><td class="r">${i.units_12m == null ? '' : int(i.units_12m)}</td>
+      <td><span class="pill ${IST[i.status][1]}">${IST[i.status][0]}</span>${i.reason ? ` <span class="muted">${esc(i.reason)}</span>` : ''}</td>
+      ${Number(c.done || 0) ? `<td class="r n">${i.web == null ? '' : `<span class="${Math.abs(i.web - i.new_price) < 0.011 ? 'good' : 'warn'}">${gbp(i.web)}</span>`}</td>` : ''}</tr>`).join('')}</table></div>
+    ${items.length > SHOW ? `<div style="text-align:center;margin-top:10px"><button class="btn" id="more">Show more (${int(items.length - SHOW)} left)</button></div>` : ''}</div>`;
+}
+
+function bind(){
+  const $ = id => document.getElementById(id);
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on('back', () => { VIEW = 'setup'; RUN = null; clearTimeout(POLL); loadMeta(); });
+  if (VIEW === 'setup') {
+    $('pct').onchange = e => SET.pct = Number(e.target.value);
+    $('exc').onchange = e => SET.exclude_clearance = e.target.checked;
+    $('exs').onchange = e => SET.exclude_sale = e.target.checked;
+    $('bq').oninput = e => { BQ = e.target.value.toLowerCase(); render(); const x = $('bq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); };
+    $('cq').oninput = e => { CQ = e.target.value.toLowerCase(); render(); const x = $('cq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); };
+    document.querySelectorAll('[data-ov]').forEach(s => s.onchange = () => {
+      const k = s.dataset.ov, n = s.dataset.name;
+      if (s.value === 'def') delete SET[k][n]; else if (s.value === 'skip') SET[k][n] = 'skip'; else SET[k][n] = SET.pct;
+      render();
+    });
+    document.querySelectorAll('[data-ovp]').forEach(i => i.onchange = () => { SET[i.dataset.ovp][i.dataset.name] = Number(i.value); });
+    on('build', async () => {
+      if (!(SET.pct > 0 && SET.pct <= 15)) return toast('Pick a rise between 0.5% and 15%.', true);
+      BUSY = true; render();
+      try { const j = await post({ action: 'preview', settings: SET }); BUSY = false; IF = 'changing'; IQ = ''; await openRun(j.run); }
+      catch (x) { BUSY = false; render(); toast(x.message, true); }
+    });
+    document.querySelectorAll('[data-run]').forEach(t => t.onclick = () => openRun(t.dataset.run));
+    return;
+  }
+  $('if').onchange = e => { IF = e.target.value; SHOW = 300; render(); };
+  $('iq').oninput = e => { IQ = e.target.value.toLowerCase(); SHOW = 300; render(); const x = $('iq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); };
+  on('more', () => { SHOW += 500; render(); });
+  if (RUN.run.status === 'preview') document.querySelectorAll('tr[data-pid]').forEach(t => t.onclick = () => { if (t.dataset.st !== 'pending') return toast('Pick a product that is going up.', true); SEL = t.dataset.pid; render(); });
+  on('test', async () => {
+    const b = $('test'); b.disabled = true; b.textContent = 'Testing…';
+    try { TEST = await post({ action: 'test_one', run: RUN.run.id, product_id: SEL }); SEL = null; const j = await call('?run=' + RUN.run.id); RUN = j; render(); }
+    catch (x) { toast(x.message, true); render(); }
+  });
+  on('askraise', () => { ASK = 'RAISE'; render(); $('conf').focus(); });
+  on('askundo', () => { ASK = 'UNDO'; render(); $('conf').focus(); });
+  on('noask', () => { ASK = null; render(); });
+  on('doit', async () => {
+    const v = $('conf').value;
+    try { await post({ action: ASK === 'RAISE' ? 'start' : 'undo', run: RUN.run.id, confirm: v }); toast(ASK === 'RAISE' ? 'Started. It works through about 75 products a minute.' : 'Undo started.'); ASK = null; await openRun(RUN.run.id); }
+    catch (x) { toast(x.message, true); }
+  });
+  on('pause', async () => { try { await post({ action: 'pause', run: RUN.run.id }); await openRun(RUN.run.id); } catch (x) { toast(x.message, true); } });
+  on('bin', async () => { try { await post({ action: 'cancel', run: RUN.run.id }); VIEW = 'setup'; RUN = null; loadMeta(); } catch (x) { toast(x.message, true); } });
+}
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+</body>
+</html>
