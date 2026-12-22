@@ -93,6 +93,24 @@ input[type=date]{color-scheme:dark}
 #modal h3{margin:0;font-family:var(--num);font-weight:400;font-size:30px;letter-spacing:1px}
 #modal .row{display:flex;gap:10px;justify-content:flex-end}
 #modal .err{color:var(--bad);font-size:13px;min-height:16px}
+/* 22 Dec: draft PO editor */
+#mbox.wide{max-width:1150px}
+.ed table{width:100%}
+.ed td input{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;font-size:14px}
+.ed td input.n{text-align:right;max-width:96px}
+.ed td input.d{text-align:right;max-width:64px}
+.ed .x{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 6px}
+.ed .x:hover{color:var(--bad)}
+.ed .hdr{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ed .hdr label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+.ed .hdr input,.ed .hdr select,.ed .hdr textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:14px;text-transform:none;letter-spacing:0;font-weight:400}
+.ed .add{position:relative}
+.ed .add input{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;font-size:14px}
+.ed .res{position:absolute;left:0;right:0;top:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;z-index:5}
+.ed .res div{padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
+.ed .res div:hover{background:var(--panel)}
+.ed tr.chg td{background:color-mix(in srgb, var(--accent) 8%, transparent)}
+.ed tr.new td{background:color-mix(in srgb, var(--good, #5BD08A) 10%, transparent)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;font-weight:600;display:none;box-shadow:0 8px 30px rgba(0,0,0,.4);z-index:20}
 #login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
 #login form{background:var(--panel);border-radius:14px;padding:28px 24px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
@@ -159,6 +177,7 @@ let token = store.get('tsd_me_token');
 let tab = new URLSearchParams(location.search).get('open') || store.get('tsd_purch_tab') || 'today';
 let loc = store.get('tsd_purch_loc') || 'Bromham';
 let boFilter = 'due', boSearch = '', openBo = null, boWho = store.get('tsd_bo_who') || 'all', lastNew = null;
+let DR = null, ED = null;   // 22 Dec: draft POs in Cin7 + the one open in the editor
 let M = null, S = {}, H = {}, me = null, C = null, claimShowDone = false, OV = null, ovSite = 'all', ovSup = 'all';
 const openSup = new Set();
 const edits = {};   // supplier_id -> {pid: qty or null(excluded)}
@@ -175,9 +194,9 @@ const ago = s => { if (!s) return '–'; const m = Math.round((Date.now() - new 
 const hm = s => s ? new Date(s).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : '–';
 const daysTo = s => s ? Math.round((new Date(String(s).slice(0,10)+'T12:00:00') - new Date(M.today+'T12:00:00'))/86400000) : null;
 function toast(t, ms=3500){ const e = document.getElementById('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', ms); }
-function modal(html){ const m = document.getElementById('modal'); document.getElementById('mbox').innerHTML = html; m.style.display = 'flex'; }
+function modal(html){ const m = document.getElementById('modal'), b = document.getElementById('mbox'); b.classList.remove('wide'); b.innerHTML = html; m.style.display = 'flex'; }
 function closeModal(){ document.getElementById('modal').style.display = 'none'; }
-document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') { if (typeof ED !== 'undefined' && ED) edLeave(); else closeModal(); } });
 
 // ---------- auth ----------
 function showLogin(msg){
@@ -230,6 +249,7 @@ async function refresh(full){
     if (tab === 'health') await loadHealth(full);
     if (tab === 'overdue') await loadOv(full);
     if (tab === 'trends' && (!TR[trLoc] || full)) loadTrends(full);
+    if (tab === 'drafts' && (full || !DR)) loadDrafts().catch(x => { if (x.message !== 'login') toast(x.message); });
     render();
   } catch(x) {
     if (x.message === 'login') return;
@@ -249,6 +269,7 @@ async function setTab(t){
   if (t === 'overdue' && !OV) { render(); try { await loadOv(); } catch(x){ toast(x.message); } }
   if (t === 'health' && !H[loc]) { render(); try { await loadHealth(); } catch(x){ toast(x.message); } }
   if (t === 'trends' && !TR[trLoc]) { render(); await loadTrends(); }
+  if (t === 'drafts') { render(); try { await loadDrafts(); } catch(x){ if (x.message !== 'login') toast(x.message); } }
   render(); window.scrollTo(0,0);
 }
 async function setLoc(l){
@@ -376,6 +397,7 @@ function render(){
     ['trends','Trends', null],
     ['pos','Open POs', s.po_open, s.po_overdue > 0],
     ['overdue','Overdue POs', s.po_overdue, s.po_overdue > 0],
+    ['drafts','Draft POs', DR ? DR.length : null, false],
     ['claims','Supplier Claims', C ? C.filter(c => c.status === 'open' || c.status === 'chasing').length : null, C ? C.some(c => c.status === 'open') : false],
   ].filter(([id]) => !SVC() || ['today','backorders','cantfind','pos'].includes(id));
   if (SVC()) { const t = tabs.find(([id]) => id === 'today'); const n = svcToday().count; t[1] = 'My day'; t[2] = n; t[3] = n > 0; }
@@ -390,6 +412,7 @@ function render(){
   else if (tab === 'claims') body = renderClaims();
   else if (tab === 'overdue') body = renderOverdue();
   else if (tab === 'trends') body = renderTrends();
+  else if (tab === 'drafts') body = renderDrafts();
   else body = renderPos();
   const newCount = newBos().length;
   document.title = (newCount ? `(${newCount}) ` : '') + (SVC() ? 'Backorders' : 'Purchasing') + ' · TSD';
@@ -701,7 +724,7 @@ function renderSuppliers(){
   const d = S[loc];
   if (!d) return '<div id="msg">Working out suggested orders…</div>';
   if (!d.suppliers.length) return '<div class="sec"><div class="empty">Nothing needs ordering for ' + esc(loc) + ' right now.</div></div>';
-  return `<div class="filters"><span class="muted">${d.suppliers.length} suppliers have something to order for <b>${esc(loc)}</b>. Open one, adjust quantities, untick anything you don't want, then create a draft PO. It lands in Cin7 as a <b>draft</b> for you to check and authorise there.</span></div>
+  return `<div class="filters"><span class="muted">${d.suppliers.length} suppliers have something to order for <b>${esc(loc)}</b>. Open one, adjust quantities, untick anything you don't want, then create a draft PO. It lands in Cin7 as a <b>draft</b>. Check and edit it on the <b>Draft POs</b> tab, then authorise it there or in Cin7.</span></div>
   ${d.suppliers.map(sp => { const t = supTotals(sp), open = openSup.has(sp.supplier_id); return `<div class="sup">
     <div class="hd" onclick="toggleSup('${sp.supplier_id}')"><div><span class="nm">${esc(sp.supplier)}</span> <span class="muted">· ${t.n} line${t.n===1?'':'s'} · ${gbp(t.v)}</span>
       ${sp.bo_lines ? `<span class="tag t-nopo">${sp.bo_lines} for backorders</span>` : ''}${sp.a_lines ? `<span class="tag t-a">${sp.a_lines} A-class</span>` : ''}</div><span class="muted">${open ? '▲' : '▼'}</span></div>
@@ -738,10 +761,127 @@ function draftPo(sid){
     try {
       const j = await api('', {action:'draft_po', supplier_id: sid, location: loc, lines: lines.map(l => ({pid: l.pid, qty: l.qty}))});
       if (!j.ok) throw new Error(j.error || 'Cin7 said no');
-      closeModal(); toast(`Draft ${j.po_number || 'PO'} created in Cin7 (${j.lines} lines, ${gbp(j.value, 2)})`, 7000);
+      closeModal(); toast(`Draft ${j.po_number || 'PO'} created in Cin7 (${j.lines} lines, ${gbp(j.value, 2)}). It's on the Draft POs tab to edit.`, 7000); DR = null;
       delete edits[sid]; openSup.delete(sid); setTimeout(() => refresh(true), 1500);
     } catch(x){ document.getElementById('merr').textContent = x.message; b.disabled = false; b.textContent = 'Try again'; }
   };
+}
+
+// ---------- draft POs already in Cin7 (22 Dec, Denver) ----------
+// Bob could create drafts but not change them. This lists every draft PO in Cin7 (live, not synced), and opens one to change
+// quantities, take lines off, add products, change prices / discount / notes / required-by date, then save it back as a
+// draft or authorise it. The server refuses if it's stopped being a draft or someone's changed it in Cin7 since it was opened.
+async function loadDrafts(){ const j = await api('?view=drafts'); DR = j.data || []; if (tab === 'drafts') render(); }
+function renderDrafts(){
+  if (!DR) return '<div id="msg">Fetching draft POs from Cin7…</div>';
+  if (!DR.length) return '<div class="sec"><div class="empty">No draft POs in Cin7 right now.</div></div>';
+  return `<div class="filters"><span class="muted">${DR.length} draft PO${DR.length === 1 ? '' : 's'} in Cin7, straight from Cin7 (not the 10-minute sync). Open one to change it, then save it as a draft or authorise it.</span></div>
+  <div class="sec"><table><thead><tr><th>PO</th><th>Supplier</th><th>Raised</th><th>Required by</th><th>Made by</th><th></th></tr></thead><tbody>
+  ${DR.map(d => `<tr class="click" onclick="openDraft('${d.id}')"><td><b>${esc(d.no)}</b>${d.drop_ship ? ' <span class="tag t-snz">drop ship</span>' : ''}<div class="muted">${esc(String(d.type || '').replace(' Purchase', ''))}</div></td>
+    <td>${esc(d.supplier)}</td><td>${dmy(d.date)}${daysTo(d.date) < -30 ? ` <span class="muted">(${-daysTo(d.date)} days ago)</span>` : ''}</td><td>${d.required_by ? dmy(d.required_by) : '<span class="muted">–</span>'}</td>
+    <td>${d.made_by ? esc(d.made_by) + ' <span class="muted">in Bob</span>' : '<span class="muted">Cin7</span>'}</td><td><button class="btn sm">Open</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+async function openDraft(id){
+  modal('<h3>Loading…</h3><div class="muted">Getting the PO from Cin7</div>'); document.getElementById('mbox').classList.add('wide');
+  try {
+    const j = await api('?view=draft&id=' + encodeURIComponent(id)), d = j.data;
+    ED = { d, note: d.note || '', memo: d.memo || '', required_by: d.required_by || '', location: d.location || '', found: [], q: '',
+      lines: d.lines.map(l => ({ ...l, o: { qty: l.qty, price: l.price, discount: l.discount } })) };
+    edRender();
+  } catch(x){ if (x.message !== 'login') modal(`<h3>Couldn't open it</h3><div class="err">${esc(x.message)}</div><div class="row"><button class="btn" onclick="edClose()">Close</button></div>`); }
+}
+function edClose(){ ED = null; document.getElementById('mbox').classList.remove('wide'); closeModal(); }
+const edTotal = () => ED.lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0) * (1 - (+l.discount || 0) / 100), 0);
+const edDirty = () => !ED ? false : ED.note !== (ED.d.note || '') || ED.memo !== (ED.d.memo || '') || ED.required_by !== (ED.d.required_by || '') || ED.location !== (ED.d.location || '')
+  || ED.lines.length !== ED.d.lines.length || ED.lines.some(l => !l.o || +l.qty !== +l.o.qty || +l.price !== +l.o.price || +l.discount !== +l.o.discount);
+function edRender(){
+  const d = ED.d, ro = !d.editable;
+  const rows = ED.lines.map((l, i) => {
+    const chg = l.o && (+l.qty !== +l.o.qty || +l.price !== +l.o.price || +l.discount !== +l.o.discount);
+    const st = l.stock;
+    return `<tr class="${!l.o ? 'new' : chg ? 'chg' : ''}"><td><b>${esc(l.sku)}</b>${l.supplier_sku && l.supplier_sku !== l.sku ? `<div class="muted">${esc(l.supplier_sku)}</div>` : ''}</td><td>${esc(l.name)}</td>
+      <td class="r muted" title="Available / on order at ${esc(ED.location || 'all sites')}">${st ? `${n1(st.available)} / ${n1(st.on_order)}` : '–'}</td>
+      <td class="r">${ro ? n1(l.qty) : `<input class="n" type="number" min="0" step="1" value="${l.qty}" oninput="edSet(${i},'qty',this.value)">`}${l.o && +l.qty !== +l.o.qty ? `<div class="muted">was ${n1(l.o.qty)}</div>` : ''}</td>
+      <td class="r">${ro ? gbp(l.price, 2) : `<input class="n" type="number" min="0" step="0.01" value="${l.price}" oninput="edSet(${i},'price',this.value)">`}${l.o && +l.price !== +l.o.price ? `<div class="muted">was ${gbp(l.o.price, 2)}</div>` : ''}</td>
+      <td class="r">${ro ? (l.discount ? l.discount + '%' : '') : `<input class="d" type="number" min="0" max="100" step="0.5" value="${l.discount || 0}" oninput="edSet(${i},'discount',this.value)">`}</td>
+      <td class="r" id="edt${i}">${gbp((+l.qty || 0) * (+l.price || 0) * (1 - (+l.discount || 0) / 100), 2)}</td>
+      <td>${ro ? '' : `<button class="x" title="Take this line off" onclick="edDel(${i})">×</button>`}</td></tr>`;
+  }).join('');
+  const mb = document.getElementById('mbox');
+  const scroll = mb.scrollTop;
+  mb.innerHTML = `<div class="ed" style="display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h3>${esc(d.no)}</h3><div><b>${esc(d.supplier)}</b> · <span class="muted">${esc(d.type)}${d.drop_ship ? ' · drop ship' + (d.ship_to ? ' to ' + esc(d.ship_to) : '') : ''}</span></div></div>
+      <span class="tag ${ro ? 't-nopo' : 't-snz'}">${ro ? esc(String(d.order_status || d.status).toLowerCase()) + ' – read only' : 'Draft'}</span></div>
+    ${ro ? '<div class="muted">This isn\'t a draft any more, so it can only be changed in Cin7.</div>' : ''}
+    <div class="hdr">
+      <label>Deliver to<select ${ro ? 'disabled' : ''} onchange="ED.location=this.value;edRender()">${d.drop_ship ? `<option value="${esc(ED.location)}">${esc(ED.location || '–')}</option>` : ['Bromham', 'Wootton Bassett'].map(x => `<option ${x === ED.location ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>Required by<input type="date" ${ro ? 'disabled' : ''} value="${esc(ED.required_by)}" onchange="ED.required_by=this.value;edRender()"></label>
+      <label>Supplier ref / memo<input ${ro ? 'disabled' : ''} value="${esc(ED.memo)}" maxlength="1000" placeholder="e.g. their quote number" oninput="ED.memo=this.value"></label>
+    </div>
+    <div class="hdr"><label>Note on the PO<textarea ${ro ? 'disabled' : ''} rows="2" maxlength="2000" oninput="ED.note=this.value">${esc(ED.note)}</textarea></label></div>
+    <div style="overflow:auto"><table><thead><tr><th>SKU</th><th>Product</th><th class="r" title="Available / on order">Avail / on order</th><th class="r">Qty</th><th class="r">Price ex VAT</th><th class="r">Disc %</th><th class="r">Line total</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="8" class="empty">No lines. Add a product below.</td></tr>'}</tbody></table></div>
+    ${d.charges && d.charges.length ? `<div class="muted">Extra charges on the PO (kept as they are): ${d.charges.map(c => esc(c.desc) + ' ' + gbp(c.total, 2)).join(', ')}</div>` : ''}
+    ${ro ? '' : `<div class="add"><input id="edq" placeholder="Add a product: type a SKU, name or supplier code" value="${esc(ED.q)}" oninput="edSearch(this.value)" autocomplete="off">
+      ${ED.found.length ? `<div class="res">${ED.found.map((p, k) => `<div onclick="edAdd(${k})"><b>${esc(p.sku)}</b> · ${esc(p.name)} <span class="muted">· ${gbp(p.cost, 2)}${p.supplier && p.supplier !== d.supplier ? ' · usually from ' + esc(p.supplier) : ''}</span></div>`).join('')}</div>` : ''}</div>`}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><b id="edtot" style="font-size:18px">${gbp(edTotal(), 2)}</b> <span class="muted">ex VAT · ${ED.lines.length} line${ED.lines.length === 1 ? '' : 's'}</span></div>
+      <div class="row">${ro ? '' : `<button class="btn" onclick="edSave(false)" ${edDirty() ? '' : 'disabled'}>Save as draft</button><button class="btn go" onclick="edAuth()">Save &amp; authorise…</button>`}<button class="btn" onclick="edLeave()">Close</button></div></div>
+    <div class="err" id="ederr"></div></div>`;
+  mb.scrollTop = scroll;
+}
+function edSet(i, k, v){
+  const l = ED.lines[i]; if (!l) return; l[k] = v === '' ? '' : +v;
+  const c = document.getElementById('edt' + i); if (c) c.textContent = gbp((+l.qty || 0) * (+l.price || 0) * (1 - (+l.discount || 0) / 100), 2);
+  const t = document.getElementById('edtot'); if (t) t.textContent = gbp(edTotal(), 2);
+  clearTimeout(edSet.t); edSet.t = setTimeout(() => { const a = document.activeElement, sel = a && a.oninput ? [...document.querySelectorAll('.ed td input')].indexOf(a) : -1; edRender(); if (sel >= 0) { const b = document.querySelectorAll('.ed td input')[sel]; if (b) { b.focus(); try { b.setSelectionRange(b.value.length, b.value.length); } catch(e){} } } }, 900);
+}
+function edDel(i){ ED.lines.splice(i, 1); edRender(); }
+function edSearch(v){
+  ED.q = v; clearTimeout(edSearch.t);
+  if (v.trim().length < 2) { if (ED.found.length) { ED.found = []; edRender(); edFocusQ(); } return; }
+  edSearch.t = setTimeout(async () => {
+    try { const j = await api('?view=prodsearch&q=' + encodeURIComponent(v.trim())); if (!ED || ED.q !== v) return; ED.found = j.data || []; edRender(); edFocusQ(); } catch(x){}
+  }, 300);
+}
+function edFocusQ(){ const q = document.getElementById('edq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+function edAdd(k){
+  const p = ED.found[k]; if (!p) return;
+  const ex = ED.lines.findIndex(l => l.pid === p.pid);
+  if (ex >= 0) toast(`${p.sku} is already on the PO. Change its quantity instead.`);
+  else ED.lines.push({ pid: p.pid, sku: p.sku, name: p.name, supplier_sku: p.supplier_code, qty: 1, price: p.cost, discount: 0, comment: '', stock: null, o: null });
+  ED.found = []; ED.q = ''; edRender();
+}
+function edLeave(){ if (ED && ED.d.editable && edDirty() && !confirm('Close without saving? Your changes will be lost.')) return; edClose(); }
+function edCheck(){
+  const bad = ED.lines.find(l => !(+l.qty > 0) || l.price === '' || !(+l.price >= 0));
+  if (bad) return `${bad.sku} needs a quantity above 0 and a price. To take it off, use the ×.`;
+  if (!ED.lines.length) return 'A PO needs at least one line. To get rid of the whole PO, void or delete it in Cin7.';
+  return '';
+}
+function edAuth(){
+  const e = edCheck(); if (e) { document.getElementById('ederr').textContent = e; return; }
+  const d = ED.d;
+  const box = document.getElementById('ederr');
+  box.innerHTML = `<div style="background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:12px;color:var(--ink);font-size:14px">
+    <b>Authorise ${esc(d.no)}?</b> ${ED.lines.length} lines, ${gbp(edTotal(), 2)} ex VAT, to ${esc(d.supplier)}. Once it's authorised it can't be edited here any more.
+    Authorising doesn't email the supplier: send it from Cin7 as normal.
+    <div class="row" style="margin-top:10px"><button class="btn" onclick="document.getElementById('ederr').innerHTML=''">Not yet</button><button class="btn go" onclick="edSave(true)">Yes, authorise</button></div></div>`;
+}
+async function edSave(authorise){
+  const e = edCheck(), err = document.getElementById('ederr'); if (e) { err.textContent = e; return; }
+  document.querySelectorAll('.ed .row button').forEach(b => b.disabled = true);
+  err.textContent = authorise ? 'Saving and authorising in Cin7…' : 'Saving to Cin7…';
+  try {
+    const j = await api('', { action: 'draft_save', id: ED.d.id, updated: ED.d.updated, note: ED.note, memo: ED.memo, required_by: ED.required_by || null, location: ED.d.drop_ship ? '' : ED.location,
+      lines: ED.lines.map(l => ({ pid: l.pid, qty: +l.qty, price: +l.price, discount: +l.discount || 0, comment: l.comment || '' })), authorise });
+    if (!j.ok) throw new Error(j.error || 'Cin7 said no');
+    toast(authorise ? `${j.no} authorised in Cin7 (${j.lines} lines, ${gbp(j.value, 2)}). Email it to the supplier from Cin7.` : `${j.no} saved in Cin7 as a draft (${j.lines} lines, ${gbp(j.value, 2)})`, 7000);
+    const id = ED.d.id;
+    if (authorise) { edClose(); DR = (DR || []).filter(x => x.id !== id); render(); setTimeout(() => refresh(true), 1500); }
+    else { await openDraft(id); }
+    loadDrafts().catch(() => {});
+  } catch(x){ err.textContent = x.message; document.querySelectorAll('.ed .row button').forEach(b => b.disabled = false); }
 }
 
 // ---------- stock health ----------
