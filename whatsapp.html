@@ -131,6 +131,7 @@ button{cursor:pointer}
 .setup{margin:0 12px 10px;border:1px dashed #3B4A54;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.45;color:var(--w-mute)}
 .setup b{color:var(--w-ink)}
 
+.embed .top{padding-right:96px}
 @media (max-width:1180px){ .body{grid-template-columns:minmax(280px,340px) minmax(0,1fr)} .cust{display:none} .body.showcust .cust{display:block;position:fixed;right:0;top:0;bottom:0;width:320px;z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.5)} }
 @media (max-width:760px){
   .tiles{display:none}
@@ -147,6 +148,7 @@ button{cursor:pointer}
 <script src="theme.js?v=20261126a"></script>
 </head>
 <body>
+<script>try{ if (new URLSearchParams(location.search).get('embed')) document.documentElement.classList.add('embed'); }catch(e){}</script>
 <div id="login"><div id="lerr"></div></div>
 <div id="app">
   <div class="top">
@@ -173,6 +175,7 @@ const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/whatsapp';
 const mem = {};
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
 let token = store.get('tsd_me_token');
+let OPEN = (() => { try { const v = new URLSearchParams(location.search).get('open'); return /^\d{8,15}$/.test(v || '') ? v : null; } catch(e){ return null; } })();
 let INBOX = null, SEL = null, CHAT = null, FILTER = 'all', Q = '', SENDING = false, T1 = null, T2 = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -203,7 +206,7 @@ async function call(path, opt){
 const post = (body) => call('', { method: 'POST', body: JSON.stringify(body) });
 
 async function loadInbox(quiet){
-  try { INBOX = await call('?inbox=1'); renderTop(); renderList(); if (!SEL) renderWelcome(); }
+  try { INBOX = await call('?inbox=1'); renderTop(); renderList(); if (OPEN) { const o = OPEN; OPEN = null; return openChat(o); } if (!SEL) renderWelcome(); }
   catch (e) { if (e.message !== 'login') { if (!quiet) document.getElementById('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; } }
 }
 function renderTop(){
