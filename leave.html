@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Time off · TSD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Time off (23 Dec 2026, Denver). Request holiday here; Rosena (or Etienne / Denver) approves; approved leave is booked into
+   Xero Payroll so Phil sees it in the pay run, and goes on the Who's off board as "off" (never the reason).
+   Your own leave and the approvals screen need your PIN again and lock themselves after 2 minutes idle.
+   The API (function: leave) enforces all of that; nothing here is trusted. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF; --warn:#E9C46A;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px}
+button,input,select,textarea{font-family:inherit;font-size:14px}
+.wrap{padding:16px 20px 60px;max-width:1100px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.title{font-family:var(--num);font-size:36px;letter-spacing:1px;line-height:1}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;display:flex;gap:7px;align-items:center}
+.tabs button.on{background:var(--accent);color:#151617;border-color:var(--accent)}
+.tabs .cnt{background:var(--bad);color:#fff;border-radius:999px;padding:0 7px;font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;min-width:0}
+.k{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.p-good{background:rgba(125,219,152,.18);color:var(--good)} .p-bad{background:rgba(255,122,107,.18);color:var(--bad)}
+.p-warn{background:rgba(233,196,106,.18);color:var(--warn)} .p-info{background:rgba(142,197,255,.18);color:var(--blue)} .p-mute{background:var(--panel2);color:var(--muted)}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ink)} .btn.go{background:var(--accent);color:#151617;border-color:var(--accent)} .btn.no{color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed} .btn.sm{padding:5px 10px;font-size:13px}
+input,select,textarea{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{width:100%;resize:vertical;min-height:44px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.tile .v{font-family:var(--num);font-size:34px;line-height:1.1} .tile .s{color:var(--muted);font-size:12px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+.form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:var(--panel2);color:var(--muted);border:0;padding:8px 6px;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--accent);color:#151617}
+.prev{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--panel2);font-size:14px;line-height:1.5}
+.box{background:rgba(233,196,106,.12);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0;line-height:1.45}
+.box.bad{background:rgba(255,122,107,.12)} .box.info{background:rgba(142,197,255,.1)}
+.muted{color:var(--muted)} .good{color:var(--good)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.list .it{display:flex;gap:12px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.list .it:last-child{border-bottom:0}
+.it .when{font-weight:700;min-width:200px} .it .grow{flex:1;min-width:160px} .it .acts{display:flex;gap:6px;flex-wrap:wrap}
+.req{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--panel2)}
+.req .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.req .nm{font-size:18px;font-weight:700} .req .dt{font-weight:600}
+.req .meta{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.5}
+.req .acts{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.req input.h{width:80px}
+.today{display:flex;gap:8px;flex-wrap:wrap}
+.today .chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:600}
+.wk{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin:14px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:700;white-space:nowrap}
+.scroll{overflow-x:auto}
+/* PIN gate */
+.gate{max-width:360px;margin:30px auto;text-align:center}
+.gate .lock{font-size:40px}
+.gate h2{margin:8px 0 4px;font-family:var(--num);font-size:30px;letter-spacing:1px;font-weight:400}
+.gate input{width:100%;text-align:center;font-size:26px;letter-spacing:12px;padding:12px;margin:14px 0 10px}
+.locknote{font-size:12px;color:var(--muted);display:flex;gap:10px;align-items:center;justify-content:flex-end;margin:-4px 0 10px}
+#msg{padding:40px;text-align:center;color:var(--muted);font-size:18px}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:9px 16px;z-index:60;display:none;max-width:90vw;color:var(--ink)}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div class="wrap" id="app" style="display:none">
+  <header><div><div class="title">Time off</div><div class="sub">Ask for holiday, see who's off. Approved time off goes straight into Xero payroll.</div></div></header>
+  <div class="tabs" id="tabs"></div>
+  <div id="body"><div id="msg">Loading…</div></div>
+</div>
+<div id="toast"></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/leave';
+const mem = {};
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
+let token = store.get('tsd_me_token');
+let UNLOCK = null;            // kept in memory only: a reload or 2 minutes idle locks it again
+let TEAM = null, MINE = null, ADM = null, TAB = 'team', IDLE = null, F = { type: '', start: '', end: '', part: 'day', note: '' }, PREV = null;
+const OPEN = (() => { try { return new URLSearchParams(location.search).get('open'); } catch(e){ return null; } })();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (m, bad) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; t.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 9000 : 4500); };
+const D = s => new Date(s + 'T12:00:00Z');
+const dm = s => D(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const range = (a, b, part) => a === b ? dm(a) + (part && part !== 'day' ? (part === 'am' ? ' (morning)' : ' (afternoon)') : '') : `${dm(a)} – ${dm(b)}`;
+const hrs = n => { const v = Math.round(Number(n || 0) * 100) / 100; return v + (v === 1 ? ' hour' : ' hours'); };
+const STATUS = { pending: ['Waiting for approval', 'p-warn'], approved: ['Approved', 'p-good'], declined: ['Not approved', 'p-bad'], cancelled: ['Cancelled', 'p-mute'], failed: ['Problem', 'p-bad'] };
+
+function showLogin(msg){ document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; loadTeam().then(() => { if (OPEN) { TAB = TEAM.me.is_admin ? 'admin' : 'mine'; } render(); }); }
+async function call(path, opt){
+  const h = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  if (UNLOCK) h['x-leave-unlock'] = UNLOCK;
+  const r = await fetch(API + path, Object.assign({ headers: h, cache: 'no-store' }, opt || {}));
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (j.locked) { lock(true); throw new Error('locked'); }
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+const post = b => call('', { method: 'POST', body: JSON.stringify(b) });
+
+// ---------- PIN gate + idle lock ----------
+function bump(){ if (!UNLOCK) return; clearTimeout(IDLE); IDLE = setTimeout(() => lock(), 120000); }
+function lock(silent){
+  if (UNLOCK) { const u = UNLOCK; UNLOCK = null; fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'x-leave-unlock': u }, body: JSON.stringify({ action: 'lock' }) }).catch(() => {}); }
+  clearTimeout(IDLE); MINE = null; ADM = null;
+  if (TAB !== 'team') render();
+  if (!silent) toast('Locked. Enter your PIN to open it again.');
+}
+['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, bump, { passive: true }));
+document.addEventListener('visibilitychange', () => { if (document.hidden && UNLOCK) lock(true); });
+function gate(){
+  return `<div class="card"><div class="gate"><div class="lock">🔒</div><h2>Enter your PIN</h2>
+    <div class="muted">So nobody else can open your time off if you leave the screen up. It locks again after 2 minutes.</div>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••">
+    <button class="btn go" id="unlockBtn" style="width:100%">Open</button><div id="pinErr" class="bad" style="margin-top:10px"></div></div></div>`;
+}
+async function unlock(){
+  const p = document.getElementById('pin').value.trim(); if (!p) return;
+  const b = document.getElementById('unlockBtn'); b.disabled = true;
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'unlock', pin: p }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) { document.getElementById('pinErr').textContent = j.error || 'Wrong PIN'; b.disabled = false; document.getElementById('pin').select(); return; }
+    UNLOCK = j.unlock; bump(); render();
+  } catch(e){ document.getElementById('pinErr').textContent = e.message; b.disabled = false; }
+}
+
+// ---------- data ----------
+async function loadTeam(){ TEAM = await call(''); }
+async function loadMine(){ MINE = await call('?mine=1'); if (!F.type && MINE.types[0]) F.type = MINE.types[0].id; }
+async function loadAdmin(){ ADM = await call('?admin=1'); }
+
+// ---------- render ----------
+function render(){
+  const T = TEAM; if (!T) return;
+  const n = ADM ? ADM.pending.length : null;
+  document.getElementById('tabs').innerHTML = [['team', "Who's off"], ['mine', 'My time off'], ...(T.me.is_admin ? [['admin', 'Approvals' + (n ? ` <span class="cnt">${n}</span>` : '')]] : [])]
+    .map(([k, l]) => `<button data-tab="${k}" class="${TAB === k ? 'on' : ''}">${l}</button>`).join('');
+  const el = document.getElementById('body');
+  if (TAB === 'team') return el.innerHTML = teamView();
+  if (!UNLOCK) { el.innerHTML = gate(); setTimeout(() => { const p = document.getElementById('pin'); if (p) p.focus(); }, 30); return; }
+  const lockBar = `<div class="locknote">Only you can see this · locks after 2 minutes idle <button class="btn sm" id="lockNow">Lock now</button></div>`;
+  if (TAB === 'mine') {
+    if (!MINE) { el.innerHTML = lockBar + '<div id="msg">Loading…</div>'; loadMine().then(render).catch(e => { if (e.message !== 'locked') el.innerHTML = `<div class="box bad">${esc(e.message)}</div>`; }); return; }
+    return el.innerHTML = lockBar + mineView();
+  }
+  if (TAB === 'admin') {
+    if (!ADM) { el.innerHTML = lockBar + '<div id="msg">Loading…</div>'; loadAdmin().then(render).catch(e => { if (e.message !== 'locked') el.innerHTML = `<div class="box bad">${esc(e.message)}</div>`; }); return; }
+    return el.innerHTML = lockBar + adminView();
+  }
+}
+
+function teamView(){
+  const T = TEAM, t = T.today;
+  const now = T.team.filter(r => r.start_date <= t && r.end_date >= t);
+  const later = T.team.filter(r => r.start_date > t);
+  const weekOf = s => { const d = D(s); const mon = new Date(d); mon.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return mon.toISOString().slice(0, 10); };
+  const groups = {}; later.forEach(r => { const w = weekOf(r.start_date); (groups[w] = groups[w] || []).push(r); });
+  return `<div class="card"><div class="k">Off today</div>${now.length ? `<div class="today">${now.map(r => `<span class="chip">${esc(r.name)}${r.part && r.part !== 'day' ? ` <span class="muted">(${r.part === 'am' ? 'morning' : 'afternoon'})</span>` : ''} <span class="muted">· back ${dm(addD(r.end_date, 1))}</span></span>`).join('')}</div>` : '<div class="muted">Everyone\'s in.</div>'}</div>
+    <div class="card"><div class="k">Coming up · next 3 months</div>
+      ${Object.keys(groups).length ? Object.keys(groups).sort().map(w => `<div class="wk">Week of ${dm(w)}</div><div class="list">${groups[w].map(r => `<div class="it"><div class="when">${range(r.start_date, r.end_date, r.part)}</div><div class="grow">${esc(r.name)}</div></div>`).join('')}</div>`).join('') : '<div class="muted">Nobody\'s booked anything yet.</div>'}
+      <div class="muted" style="font-size:12px;margin-top:12px">Shows who's off and when, never why. Approved time off also goes on Notices automatically.</div></div>`;
+}
+const addD = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+function mineView(){
+  const M = MINE;
+  const avgDay = M.pattern ? (() => { const v = Object.values(M.pattern).filter(h => h > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 8; })() : 8;
+  const bal = M.balance;
+  const left = bal ? bal.hours - bal.pending : null;
+  let warn = '';
+  if (!M.linked) warn = `<div class="box bad">You're not linked to a Xero payroll record yet, so approved time off can't go into payroll. Rosena can sort that.</div>`;
+  else if (!bal) warn = `<div class="box">Holiday isn't set up on your Xero payroll record yet, so there's no balance to show and approved holiday won't book into payroll until it is. You can still ask; Rosena will see this too.</div>`;
+  if (M.linked && !M.has_pattern) warn += `<div class="box info">Xero doesn't know your working days yet, so hours are worked out as <b>8 hours a day, Monday to Friday</b>, skipping bank holidays. Rosena can adjust them when she approves.</div>`;
+  const types = M.types;
+  const one = F.start && F.end && F.start === F.end;
+  const reqs = M.requests;
+  const upcoming = reqs.filter(r => ['pending', 'approved'].includes(r.status) && r.end_date >= M.today);
+  const past = reqs.filter(r => !upcoming.includes(r));
+  return `<div class="tiles">
+      <div class="tile"><div class="s">${bal ? esc(bal.name) + ' left' : 'Holiday left'}</div><div class="v">${bal ? hrs(left).replace(' hours', '<span style="font-size:18px"> hrs</span>').replace(' hour', '<span style="font-size:18px"> hr</span>') : '–'}</div><div class="s">${bal ? `about ${Math.round(left / avgDay * 10) / 10} days${bal.pending ? ` · ${hrs(bal.pending)} waiting for approval` : ''}` : 'not set up in Xero yet'}</div></div>
+      <div class="tile"><div class="s">Waiting for approval</div><div class="v">${reqs.filter(r => r.status === 'pending').length}</div><div class="s">request${reqs.filter(r => r.status === 'pending').length === 1 ? '' : 's'}</div></div>
+      <div class="tile"><div class="s">Booked</div><div class="v">${upcoming.filter(r => r.status === 'approved').length}</div><div class="s">coming up</div></div>
+    </div>${warn}
+    <div class="card"><div class="k">Ask for time off</div>
+      ${types.length ? `<div class="form">
+        <label>What for<select id="fType">${types.map(t => `<option value="${esc(t.id)}" ${F.type === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+        <label>First day off<input type="date" id="fStart" value="${esc(F.start)}" min="${addD(M.today, -31)}"></label>
+        <label>Last day off<input type="date" id="fEnd" value="${esc(F.end)}" min="${esc(F.start || M.today)}"></label>
+        ${one ? `<label>How much<div class="seg">${[['day', 'All day'], ['am', 'Morning'], ['pm', 'Afternoon']].map(([v, l]) => `<button data-part="${v}" class="${F.part === v ? 'on' : ''}">${l}</button>`).join('')}</div></label>` : ''}
+      </div>
+      <label style="display:block;margin-top:10px;font-size:12px;color:var(--muted);font-weight:600">Note for Rosena <span style="font-weight:400">(optional, only approvers see it)</span><textarea id="fNote" maxlength="300" placeholder="e.g. family wedding, can swap if needed">${esc(F.note)}</textarea></label>
+      <div class="prev" id="prev">${prevText()}</div>
+      <div style="margin-top:12px"><button class="btn go" id="send" ${PREV && PREV.days && PREV.days.length ? '' : 'disabled'}>Send to Rosena</button></div>` : '<div class="muted">No leave types are switched on yet. Rosena can choose which ones staff can ask for.</div>'}
+    </div>
+    <div class="card"><div class="k">Coming up</div>${upcoming.length ? `<div class="list">${upcoming.map(r => reqRow(r, true)).join('')}</div>` : '<div class="muted">Nothing booked.</div>'}</div>
+    ${past.length ? `<div class="card"><div class="k">Past and other requests</div><div class="list">${past.slice(0, 25).map(r => reqRow(r, false)).join('')}</div></div>` : ''}`;
+}
+function reqRow(r, canCancel){
+  const [l, c] = STATUS[r.status] || [r.status, 'p-mute'];
+  const started = r.start_date <= MINE.today;
+  const cancel = canCancel && (r.status === 'pending' || (r.status === 'approved' && !started));
+  return `<div class="it"><div class="when">${range(r.start_date, r.end_date, r.part)}</div>
+    <div class="grow">${esc(r.leave_type_name)} · ${hrs(r.hours)} <span class="pill ${c}">${l}</span>${r.status === 'declined' && r.decline_reason ? `<div class="muted" style="font-size:13px">${esc(r.decline_reason)} · ${esc(r.decided_by || '')}</div>` : ''}${r.status === 'approved' && r.decided_by ? `<div class="muted" style="font-size:13px">Approved by ${esc(r.decided_by)}</div>` : ''}</div>
+    <div class="acts">${cancel ? `<button class="btn sm no" data-cancel="${r.id}">${r.status === 'pending' ? 'Withdraw' : 'Cancel'}</button>` : ''}</div></div>`;
+}
+function prevText(){
+  if (!F.start || !F.end) return '<span class="muted">Pick your dates to see how many hours it takes.</span>';
+  if (F.end < F.start) return '<span class="bad">The last day is before the first day.</span>';
+  if (!PREV) return '<span class="muted">Working it out…</span>';
+  if (!PREV.days.length) return '<span class="bad">Those dates don\'t include any of your working days.</span>';
+  const d = PREV.days.length;
+  return `<b>${d} working day${d === 1 ? '' : 's'} · ${hrs(PREV.hours)}</b>${PREV.assumed ? ' <span class="muted">(at 8 hours a day)</span>' : ''}${PREV.others && PREV.others.length ? `<div class="warn">Also off on some of those days: ${esc([...new Set(PREV.others)].join(', '))}</div>` : ''}`;
+}
+let prevTimer = null;
+function refreshPreview(){
+  PREV = null; const p = document.getElementById('prev'); if (p) p.innerHTML = prevText(); const s = document.getElementById('send'); if (s) s.disabled = true;
+  if (!F.start || !F.end || F.end < F.start) return;
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(async () => {
+    try { PREV = await post({ action: 'preview', start: F.start, end: F.end, part: F.start === F.end ? F.part : 'day' }); }
+    catch(e){ if (e.message !== 'locked') PREV = { days: [], hours: 0, err: e.message }; }
+    const p2 = document.getElementById('prev'); if (p2) p2.innerHTML = prevText();
+    const s2 = document.getElementById('send'); if (s2) s2.disabled = !(PREV && PREV.days && PREV.days.length);
+  }, 250);
+}
+
+function adminView(){
+  const A = ADM;
+  const pend = A.pending.length ? A.pending.map(r => {
+    const after = r.balance != null ? r.balance - r.hours : null;
+    return `<div class="req" id="r${r.id}"><div class="top"><div><span class="nm">${esc(r.name)}</span> · <span class="dt">${range(r.start_date, r.end_date, r.part)}</span></div><span class="pill p-warn">Waiting</span></div>
+      <div class="meta">${esc(r.leave_type_name)} · ${(r.days || []).length} working day${(r.days || []).length === 1 ? '' : 's'} · asked ${new Date(r.requested_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+        ${r.balance != null ? `<br>Holiday left: <b>${hrs(r.balance)}</b> → <b class="${after < 0 ? 'bad' : ''}">${hrs(after)}</b> after this` : '<br><span class="warn">No holiday balance in Xero for them yet, so this won\'t book into payroll until it\'s set up</span>'}
+        ${r.overlaps.length ? `<br><span class="warn">Also off then: ${esc(r.overlaps.join(', '))}</span>` : ''}
+        ${r.assumed_hours ? '<br><span class="muted">Hours worked out at 8 a day, Mon–Fri (no working pattern in Xero). Change them below if that\'s wrong.</span>' : ''}
+        ${r.note ? `<br>Note: “${esc(r.note)}”` : ''}</div>
+      <div class="acts"><label class="muted" style="font-size:13px">Hours <input class="h" type="number" step="0.25" min="0.25" value="${r.hours}" data-hours="${r.id}"></label>
+        <button class="btn go" data-approve="${r.id}">Approve</button>
+        <input type="text" placeholder="Reason (optional)" data-reason="${r.id}" style="flex:1;min-width:160px">
+        <button class="btn no" data-decline="${r.id}">Decline</button></div></div>`;
+  }).join('') : '<div class="muted">Nothing waiting. 👍</div>';
+  const up = A.upcoming.length ? `<div class="scroll"><table><tr><th>Who</th><th>When</th><th>Hours</th><th>Xero payroll</th><th></th></tr>${A.upcoming.map(r => `<tr><td>${esc(r.name)}</td><td>${range(r.start_date, r.end_date, r.part)}<div class="muted" style="font-size:12px">${esc(r.leave_type_name)} · approved by ${esc(r.decided_by || '')}</div></td><td>${r.hours}</td>
+      <td>${r.xero_leave_id ? '<span class="pill p-good">In Xero</span>' : `<span class="pill p-bad">Not in Xero</span><div class="muted" style="font-size:12px;max-width:280px">${esc(r.xero_error || '')}</div>`}</td>
+      <td style="white-space:nowrap">${r.xero_leave_id ? '' : `<button class="btn sm" data-retry="${r.id}">Try again</button> `}<button class="btn sm no" data-cancel="${r.id}">Cancel</button></td></tr>`).join('')}</table></div>` : '<div class="muted">Nothing approved coming up.</div>';
+  const st = A.staff;
+  const setupIssues = st.filter(s => !s.linked || !s.has_pattern || !s.has_holiday).length;
+  const staffT = `<div class="scroll"><table><tr><th>Name</th><th>Xero payroll</th><th>Working days set</th><th>Holiday set up</th></tr>${st.map(s => `<tr><td>${esc(s.name)}</td><td>${s.linked ? esc(s.xero_name) : '<span class="bad">Not linked</span>'}</td>
+    <td>${s.has_pattern ? '<span class="good">Yes</span>' : '<span class="warn">No · using 8h Mon–Fri</span>'}</td><td>${s.has_holiday ? `<span class="good">${hrs(s.holiday)} left</span>` : '<span class="bad">No</span>'}</td></tr>`).join('')}</table></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Fix these in Xero: Payroll → Employees → person → <b>Employment → Working pattern</b>, and <b>Leave → add Holiday</b> with their entitlement. The system re-reads Xero every night at 4:50.</div>`;
+  const typesT = `<div class="row" style="display:flex;gap:14px;flex-wrap:wrap">${A.types.map(t => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-type="${esc(t.id)}" ${t.staff_can_request ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>
+    <div style="margin-top:10px"><button class="btn sm" id="saveTypes">Save</button> <span class="muted" style="font-size:12px">Sick and parental leave are best left to Rosena to add.</span></div>`;
+  return `<div class="card"><div class="k">Waiting for approval</div>${pend}</div>
+    <div class="card"><div class="k">Approved · coming up</div>${up}</div>
+    <div class="card"><div class="k">Staff setup in Xero ${setupIssues ? `<span class="pill p-warn">${setupIssues} to sort</span>` : '<span class="pill p-good">All set</span>'}</div>${staffT}</div>
+    <details class="card"><summary class="k" style="cursor:pointer;margin:0">What staff can ask for</summary><div style="margin-top:10px">${typesT}</div></details>`;
+}
+
+// ---------- events ----------
+document.addEventListener('click', async e => {
+  const tb = e.target.closest('[data-tab]'); if (tb) { TAB = tb.dataset.tab; if (TAB === 'team') loadTeam().then(render); render(); return; }
+  if (e.target.id === 'unlockBtn') return unlock();
+  if (e.target.id === 'lockNow') return lock();
+  const pt = e.target.closest('[data-part]'); if (pt) { F.part = pt.dataset.part; render(); refreshPreview(); return; }
+  if (e.target.id === 'send') {
+    const b = e.target; b.disabled = true;
+    try { await post({ action: 'request', type: F.type, start: F.start, end: F.end, part: F.start === F.end ? F.part : 'day', note: F.note });
+      toast('Sent to Rosena. You\'ll get a notification when it\'s approved.'); F = { type: F.type, start: '', end: '', part: 'day', note: '' }; PREV = null; await loadMine(); render(); }
+    catch(err){ if (err.message !== 'locked') { toast(err.message, true); b.disabled = false; } }
+    return;
+  }
+  const c = e.target.closest('[data-cancel]');
+  if (c) { if (c.dataset.sure !== '1') { c.dataset.sure = '1'; c.textContent = 'Sure?'; return; }
+    try { await post({ action: 'cancel', id: Number(c.dataset.cancel) }); toast('Cancelled'); if (MINE) await loadMine(); if (ADM) await loadAdmin(); await loadTeam(); render(); } catch(err){ if (err.message !== 'locked') toast(err.message, true); } return; }
+  const ap = e.target.closest('[data-approve]');
+  if (ap) { const id = Number(ap.dataset.approve); ap.disabled = true; ap.textContent = 'Booking in Xero…';
+    try { const h = document.querySelector(`[data-hours="${id}"]`); const j = await post({ action: 'approve', id, hours: Number(h && h.value) });
+      toast(j.xero === 'booked' ? 'Approved and booked in Xero ✓' : 'Approved, but not in Xero yet: ' + (j.xero_error || ''), j.xero !== 'booked');
+      await loadAdmin(); await loadTeam(); render(); } catch(err){ if (err.message !== 'locked') { toast(err.message, true); ap.disabled = false; ap.textContent = 'Approve'; } } return; }
+  const dc = e.target.closest('[data-decline]');
+  if (dc) { const id = Number(dc.dataset.decline); if (dc.dataset.sure !== '1') { dc.dataset.sure = '1'; dc.textContent = 'Sure?'; return; }
+    try { const rs = document.querySelector(`[data-reason="${id}"]`); await post({ action: 'decline', id, reason: rs ? rs.value : '' }); toast('Declined. They\'ve been told.'); await loadAdmin(); render(); } catch(err){ if (err.message !== 'locked') toast(err.message, true); } return; }
+  const rt = e.target.closest('[data-retry]');
+  if (rt) { rt.disabled = true; try { const j = await post({ action: 'retry', id: Number(rt.dataset.retry) }); toast(j.xero === 'booked' ? 'Booked in Xero ✓' : 'Still not in Xero: ' + (j.xero_error || ''), j.xero !== 'booked'); await loadAdmin(); render(); } catch(err){ if (err.message !== 'locked') toast(err.message, true); rt.disabled = false; } return; }
+  if (e.target.id === 'saveTypes') { const ids = [...document.querySelectorAll('[data-type]')].filter(x => x.checked).map(x => x.dataset.type);
+    try { await post({ action: 'types', ids }); toast('Saved'); await loadAdmin(); render(); } catch(err){ if (err.message !== 'locked') toast(err.message, true); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'fType') F.type = e.target.value;
+  if (e.target.id === 'fStart') { F.start = e.target.value; if (!F.end || F.end < F.start) F.end = F.start; if (F.start !== F.end) F.part = 'day'; render(); refreshPreview(); }
+  if (e.target.id === 'fEnd') { F.end = e.target.value; if (F.start !== F.end) F.part = 'day'; render(); refreshPreview(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'fNote') F.note = e.target.value; });
+document.addEventListener('keydown', e => { if (e.target.id === 'pin' && e.key === 'Enter') unlock(); });
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+</body>
+</html>
