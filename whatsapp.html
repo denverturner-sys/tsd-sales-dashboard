@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>WhatsApp · TSD</title>
+<link rel="manifest" href="manifest-whatsapp.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* WhatsApp inbox (23 Dec 2026, Denver). The business WhatsApp in the system, styled like WhatsApp Web (dark).
+   Messages arrive through Meta's webhook into wa_messages; replies go out through the Cloud API.
+   The API (function: whatsapp) enforces who can see it (admins + settings.wa_access) and the 24-hour free-reply window. */
+:root{
+  --bg:#262727; --panel:#323333; --panel2:#3B3C3C; --line:#474949; --ink:#FFFFFF; --muted:#B9BCBC;
+  --accent:#EED107; --good:#7DDB98; --bad:#FF7A6B; --blue:#8EC5FF;
+  --num:'Bebas Neue','DIN Condensed','Arial Narrow',Arial,sans-serif;
+  --body:Barlow,'Segoe UI',Arial,sans-serif;
+  /* WhatsApp Web dark */
+  --w-app:#0C1317; --w-side:#111B21; --w-head:#202C33; --w-hover:#202C33; --w-sel:#2A3942;
+  --w-line:#222D34; --w-in:#202C33; --w-out:#005C4B; --w-green:#00A884; --w-green2:#25D366;
+  --w-ink:#E9EDEF; --w-mute:#8696A0; --w-wall:#0B141A; --w-tick:#53BDEB; --w-input:#2A3942; --w-warn:#FFD279;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--w-app);color:var(--w-ink);font-family:var(--body);font-size:15px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+#login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px;background:var(--bg)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--w-head);border:1px solid var(--w-green);border-radius:10px;padding:9px 16px;z-index:60;display:none;max-width:90vw}
+
+#app{height:100vh;display:none;flex-direction:column}
+.top{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--w-head);border-bottom:1px solid var(--w-line);flex-wrap:wrap}
+.logo{width:34px;height:34px;flex:none}
+.top h1{margin:0;font-weight:600;font-size:19px;letter-spacing:.2px}
+.top .num{color:var(--w-mute);font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600}
+.pill i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.p-on{background:rgba(0,168,132,.16);color:#6FE0C4}.p-on i{background:var(--w-green2)}
+.p-off{background:rgba(255,210,121,.12);color:var(--w-warn)}.p-off i{background:var(--w-warn)}
+.tiles{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.tile{background:var(--w-side);border:1px solid var(--w-line);border-radius:10px;padding:6px 14px;min-width:118px}
+.tile .k{color:var(--w-mute);font-size:12px}
+.tile .v{font-family:var(--num);font-size:26px;line-height:1.05;letter-spacing:.5px}
+.tile.hot .v{color:var(--w-green2)}
+
+.body{flex:1;display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr) 320px;min-height:0}
+/* chat list */
+.side{background:var(--w-side);border-right:1px solid var(--w-line);display:flex;flex-direction:column;min-height:0}
+.search{padding:10px 12px 6px}
+.search input{width:100%;background:var(--w-head);border:0;border-radius:8px;padding:9px 12px 9px 36px;outline:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238696A0' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px center}
+.search input::placeholder{color:var(--w-mute)}
+.chips{display:flex;gap:6px;padding:4px 12px 10px;flex-wrap:wrap;border-bottom:1px solid var(--w-line)}
+.chip{background:var(--w-head);border:0;border-radius:999px;padding:5px 12px;font-size:13px;color:var(--w-mute)}
+.chip.on{background:rgba(0,168,132,.2);color:#6FE0C4}
+.chip b{font-weight:600;margin-left:4px}
+.list{overflow-y:auto;flex:1}
+.row{display:flex;gap:12px;align-items:center;padding:10px 14px;border:0;background:none;width:100%;text-align:left;border-bottom:1px solid var(--w-line)}
+.row:hover{background:var(--w-hover)}.row.sel{background:var(--w-sel)}
+.av{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:16px;color:#fff}
+.row .mid{flex:1;min-width:0}
+.row .l1,.row .l2{display:flex;gap:8px;align-items:baseline}
+.row .nm{font-size:16px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tm{font-size:12px;color:var(--w-mute);flex:none}
+.row .tm.new{color:var(--w-green2)}
+.row .pv{flex:1;min-width:0;color:var(--w-mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .sub{font-size:12px;color:var(--w-mute);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .sub.nomatch{color:var(--w-warn)}
+.badge{background:var(--w-green2);color:#0B141A;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+.empty{padding:28px 20px;color:var(--w-mute);line-height:1.5;font-size:14px}
+
+/* conversation */
+.chat{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--w-wall);
+  background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px),radial-gradient(rgba(255,255,255,.02) 1px,transparent 1.2px);
+  background-size:22px 22px,22px 22px;background-position:0 0,11px 11px}
+.chead{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--w-head);border-left:1px solid var(--w-line)}
+.chead .who{flex:1;min-width:0}
+.chead .who b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead .who span{color:var(--w-mute);font-size:13px}
+.back{display:none;background:none;border:0;color:var(--w-mute);font-size:22px;padding:0 6px}
+.ibtn{background:none;border:1px solid var(--w-line);border-radius:8px;padding:6px 11px;color:var(--w-ink);font-size:13px}
+.ibtn:hover{background:var(--w-sel)}
+.ibtn.green{background:var(--w-green);border-color:var(--w-green);color:#06150F;font-weight:600}
+.msgs{flex:1;overflow-y:auto;padding:14px 7% 10px;display:flex;flex-direction:column;gap:3px}
+.day{align-self:center;background:#182229;color:var(--w-mute);font-size:12.5px;border-radius:8px;padding:5px 12px;margin:10px 0 6px;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+.b{max-width:min(65%,560px);padding:6px 9px 8px;border-radius:8px;font-size:14.5px;line-height:1.38;position:relative;box-shadow:0 1px .5px rgba(0,0,0,.13);white-space:pre-wrap;word-wrap:break-word}
+.b.in{align-self:flex-start;background:var(--w-in);border-top-left-radius:0}
+.b.out{align-self:flex-end;background:var(--w-out);border-top-right-radius:0}
+.b.in.cont{border-top-left-radius:8px}.b.out.cont{border-top-right-radius:8px}
+.b.first{margin-top:8px}
+.b .meta{float:right;margin:6px 0 -4px 12px;font-size:11px;color:rgba(233,237,239,.6);display:inline-flex;gap:3px;align-items:center}
+.b .by{display:block;font-size:12px;font-weight:600;color:#6FE0C4;margin-bottom:1px}
+.tick{width:16px;height:11px}
+.tick.read path{stroke:var(--w-tick)}
+.hint{align-self:center;max-width:520px;text-align:center;background:#182229;color:var(--w-warn);font-size:12.5px;border-radius:8px;padding:6px 12px;margin:8px 0;line-height:1.4}
+.quick{display:flex;gap:6px;padding:8px 14px 0;flex-wrap:wrap;background:var(--w-head);border-left:1px solid var(--w-line)}
+.quick button{background:var(--w-input);border:0;border-radius:999px;padding:5px 12px;font-size:13px;color:var(--w-ink)}
+.quick button:hover{background:#34454F}
+.compose{display:flex;gap:10px;align-items:flex-end;padding:8px 14px 10px;background:var(--w-head);border-left:1px solid var(--w-line)}
+.compose textarea{flex:1;resize:none;background:var(--w-input);border:0;border-radius:8px;padding:10px 12px;outline:none;max-height:140px;min-height:42px;line-height:1.35}
+.compose textarea::placeholder{color:var(--w-mute)}
+.send{width:42px;height:42px;border-radius:50%;border:0;background:var(--w-green);display:grid;place-items:center;flex:none}
+.send:disabled{background:#2A3942;cursor:not-allowed}
+.send svg{width:20px;height:20px}
+.welcome{flex:1;display:grid;place-items:center;text-align:center;color:var(--w-mute);padding:30px;border-left:1px solid var(--w-line);background:var(--w-head)}
+.welcome h2{color:var(--w-ink);font-weight:300;font-size:30px;margin:14px 0 8px}
+.welcome p{max-width:460px;line-height:1.5;margin:6px auto}
+.welcome .lock{margin-top:26px;font-size:13px}
+
+/* customer panel */
+.cust{background:var(--w-side);border-left:1px solid var(--w-line);overflow-y:auto;padding:0 0 20px}
+.cust h3{margin:0;font-weight:500;font-size:13px;color:var(--w-mute);text-transform:uppercase;letter-spacing:.8px;padding:16px 18px 8px}
+.card{margin:0 12px 10px;background:var(--w-head);border-radius:10px;padding:12px 14px}
+.card .name{font-size:17px;font-weight:600}
+.card .s{color:var(--w-mute);font-size:13px;margin-top:2px}
+.ok{color:#6FE0C4}.warn{color:var(--w-warn)}
+.ord{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--w-line);font-size:14px}
+.ord:first-of-type{border-top:0}
+.ord span{color:var(--w-mute)}
+.field{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.field label{font-size:12px;color:var(--w-mute)}
+.field select,.field input{background:var(--w-input);border:0;border-radius:8px;padding:8px 10px;outline:none}
+.acts{display:flex;flex-direction:column;gap:7px}
+.act{background:var(--w-input);border:0;border-radius:8px;padding:9px 12px;text-align:left;font-size:14px}
+.act:hover:not(:disabled){background:#34454F}
+.act:disabled{opacity:.55;cursor:not-allowed}
+.act small{display:block;color:var(--w-mute);font-size:12px}
+.setup{margin:0 12px 10px;border:1px dashed #3B4A54;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.45;color:var(--w-mute)}
+.setup b{color:var(--w-ink)}
+
+@media (max-width:1180px){ .body{grid-template-columns:minmax(280px,340px) minmax(0,1fr)} .cust{display:none} .body.showcust .cust{display:block;position:fixed;right:0;top:0;bottom:0;width:320px;z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.5)} }
+@media (max-width:760px){
+  .tiles{display:none}
+  .body{grid-template-columns:1fr}
+  .body .chatwrap{display:none}
+  .body.open .side{display:none}.body.open .chatwrap{display:flex}
+  .back{display:block}
+  .msgs{padding:12px 10px}
+  .b{max-width:85%}
+}
+.chatwrap{display:flex;flex-direction:column;min-height:0;min-width:0}
+</style>
+<script src="theme.js?v=20261126a"></script>
+</head>
+<body>
+<div id="login"><div id="lerr"></div></div>
+<div id="app">
+  <div class="top">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#25D366"/><path d="M24 11.5c-6.9 0-12.5 5.4-12.5 12.1 0 2.3.7 4.5 1.9 6.4L12 36.5l6.7-1.7c1.6.8 3.4 1.3 5.3 1.3 6.9 0 12.5-5.4 12.5-12.1S30.9 11.5 24 11.5z" fill="#fff"/><path d="M19.6 18.6c.3-.6.6-.6.9-.6h.7c.2 0 .5 0 .7.6l1 2.4c.1.2.1.4 0 .6l-.6.8c-.2.2-.2.4 0 .7.9 1.5 2.1 2.6 3.7 3.3.3.1.5.1.7-.1l.8-1c.2-.2.4-.3.7-.2l2.3 1.1c.3.1.5.3.5.5 0 .6-.2 1.6-1.2 2.2-.9.5-2 .6-3.6-.1-2.2-.9-4-2.6-5.2-4.6-1.1-1.7-1.1-3.4-.4-4.4z" fill="#25D366"/></svg>
+    <div><h1>WhatsApp</h1><div class="num" id="num"></div></div>
+    <span id="conn"></span>
+    <div class="tiles" id="tiles"></div>
+  </div>
+  <div class="body" id="body">
+    <aside class="side">
+      <div class="search"><input id="q" placeholder="Search name, number or customer" autocomplete="off"></div>
+      <div class="chips" id="chips"></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <section class="chatwrap" id="chatwrap"></section>
+    <aside class="cust" id="cust"></aside>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="auth.js?v=20261105154936"></script>
+<script src="activity.js?v=20261105154936"></script>
+<script>
+const API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/whatsapp';
+const mem = {};
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return mem[k] || null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){ mem[k]=v; } }, del(k){ try { localStorage.removeItem(k); } catch(e){ delete mem[k]; } } };
+let token = store.get('tsd_me_token');
+let INBOX = null, SEL = null, CHAT = null, FILTER = 'all', Q = '', SENDING = false, T1 = null, T2 = null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp = n => n == null ? '' : '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const toast = (m, bad) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; t.style.borderColor = bad ? 'var(--bad)' : 'var(--w-green)'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 9000 : 4000); };
+const COLS = ['#5E9C8C','#A86F5A','#6C7FB5','#9A6FA8','#7E9A52','#B58A3D','#4F8FB0','#B0646E'];
+const colour = s => COLS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLS.length];
+const fmtNum = d => { d = String(d || ''); return d.startsWith('44') && d.length === 12 ? '0' + d.slice(2, 6) + ' ' + d.slice(6) : '+' + d; };
+const label = t => t.customer && t.name ? t.name : (t.name || fmtNum(t.contact));
+const initials = s => { const w = String(s).replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).filter(Boolean); return w.length ? (w[0][0] + (w[1] ? w[1][0] : '')).toUpperCase() : '#'; };
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const hm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function listTime(iso){ const d = new Date(iso), n = new Date(); if (sameDay(d, n)) return hm(d); const y = new Date(n); y.setDate(n.getDate() - 1); if (sameDay(d, y)) return 'Yesterday'; if (n - d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'long' }); return d.toLocaleDateString('en-GB'); }
+function dayLabel(d){ const n = new Date(); if (sameDay(d, n)) return 'Today'; const y = new Date(n); y.setDate(n.getDate() - 1); if (sameDay(d, y)) return 'Yesterday'; return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
+function waited(iso){ if (!iso) return '–'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' hr' : Math.round(m / 1440) + ' days'; }
+const TICK = s => s === 'sent' ? '<svg class="tick" viewBox="0 0 16 11"><path d="M1.5 6l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
+  : (s === 'delivered' || s === 'read') ? `<svg class="tick ${s === 'read' ? 'read' : ''}" viewBox="0 0 16 11"><path d="M1 6l3 3 6-7M6 8.5l.8.8 6-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`
+  : s === 'failed' ? '<span style="color:var(--bad)">!</span>' : '';
+
+function showLogin(msg){ document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'flex'; const e = document.getElementById('lerr'); if (e) e.textContent = msg || ''; }
+function start(){ document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'flex'; loadInbox(); clearInterval(T1); T1 = setInterval(() => { if (!document.hidden) loadInbox(true); }, 15000); }
+async function call(path, opt){
+  const r = await fetch(API + path, Object.assign({ headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, cache: 'no-store' }, opt || {}));
+  if (r.status === 401) { token = null; store.del('tsd_me_token'); showLogin('Please log in again.'); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+const post = (body) => call('', { method: 'POST', body: JSON.stringify(body) });
+
+async function loadInbox(quiet){
+  try { INBOX = await call('?inbox=1'); renderTop(); renderList(); if (!SEL) renderWelcome(); }
+  catch (e) { if (e.message !== 'login') { if (!quiet) document.getElementById('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; } }
+}
+function renderTop(){
+  const I = INBOX, s = I.stats || {};
+  document.getElementById('num').textContent = (I.number ? fmtNum(String(I.number).replace(/\D/g, '')) : '') + (I.live ? '' : '  ·  Meta test number');
+  document.getElementById('conn').innerHTML = I.connected ? '<span class="pill p-on"><i></i>Connected</span>' : '<span class="pill p-off"><i></i>Receiving only, sending not set up yet</span>';
+  document.getElementById('tiles').innerHTML = `
+    <div class="tile ${s.waiting ? 'hot' : ''}"><div class="k">Waiting for a reply</div><div class="v">${s.waiting || 0}</div></div>
+    <div class="tile"><div class="k">Chats today</div><div class="v">${s.today || 0}</div></div>
+    <div class="tile"><div class="k">Matched to a customer</div><div class="v">${s.matched || 0}<span style="font-size:16px;color:var(--w-mute)"> / ${s.total || 0}</span></div></div>
+    <div class="tile"><div class="k">Longest wait</div><div class="v">${waited(s.oldest_wait)}</div></div>`;
+}
+function visible(){
+  const me = INBOX.me && INBOX.me.name, q = Q.toLowerCase();
+  return (INBOX.threads || []).filter(t => {
+    if (FILTER === 'waiting' && !t.waiting) return false;
+    if (FILTER === 'mine' && t.assigned !== me) return false;
+    if (FILTER === 'nomatch' && t.customer) return false;
+    if (FILTER === 'done' && !t.done) return false;
+    if (FILTER === 'all' && t.done && !q) return true;
+    if (q && ![t.name, t.contact, fmtNum(t.contact), t.customer, t.last].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function renderList(){
+  const th = INBOX.threads || [], me = INBOX.me && INBOX.me.name;
+  const n = { all: th.length, waiting: th.filter(t => t.waiting).length, mine: th.filter(t => t.assigned === me).length, nomatch: th.filter(t => !t.customer).length, done: th.filter(t => t.done).length };
+  const L = { all: 'All', waiting: 'Waiting', mine: 'Mine', nomatch: 'Not matched', done: 'Done' };
+  document.getElementById('chips').innerHTML = Object.keys(L).map(k => `<button class="chip ${FILTER === k ? 'on' : ''}" data-f="${k}">${L[k]}${n[k] ? `<b>${n[k]}</b>` : ''}</button>`).join('');
+  const v = visible();
+  document.getElementById('list').innerHTML = v.length ? v.map(t => {
+    const nm = label(t);
+    return `<button class="row ${SEL === t.contact ? 'sel' : ''}" data-c="${esc(t.contact)}">
+      <div class="av" style="background:${colour(t.contact)}">${esc(initials(t.name || t.customer || ''))}</div>
+      <div class="mid">
+        <div class="l1"><span class="nm">${esc(nm)}</span><span class="tm ${t.unread ? 'new' : ''}">${esc(listTime(t.at))}</span></div>
+        <div class="l2"><span class="pv">${t.last_dir === 'out' ? '<span style="color:var(--w-tick)">✓✓</span> ' : ''}${esc(t.last || '')}</span>${t.unread ? `<span class="badge">${t.unread}</span>` : ''}</div>
+        <div class="sub ${t.customer ? '' : 'nomatch'}">${t.customer ? esc(t.customer) : 'Not matched to a customer'}${t.assigned ? ' · ' + esc(t.assigned) : ''}${t.done ? ' · Done' : ''}</div>
+      </div></button>`;
+  }).join('') : `<div class="empty">${th.length ? 'Nothing here with that filter.' : 'No WhatsApp messages yet.<br><br>Once Meta is pointed at the system, every message to the business number lands here, matched to the Cin7 customer by phone number where we can.'}</div>`;
+}
+function renderWelcome(){
+  document.getElementById('chatwrap').innerHTML = `<div class="welcome"><div>
+    <svg width="72" height="72" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#202C33" stroke="#2A3942"/><path d="M24 13c-6.1 0-11 4.8-11 10.7 0 2 .6 4 1.7 5.6L13.5 35l5.9-1.5c1.4.7 3 1.1 4.6 1.1 6.1 0 11-4.8 11-10.7S30.1 13 24 13z" fill="none" stroke="#00A884" stroke-width="2"/></svg>
+    <h2>TSD WhatsApp</h2>
+    <p>Pick a chat on the left to reply. Customers are matched to Cin7 by the phone number on their orders, and you can link one by hand if we miss.</p>
+    <p>Replies are free for 24 hours after the customer last messages. After that WhatsApp needs an approved template.</p>
+    <div class="lock">${INBOX && INBOX.live ? 'Live on the business number' : 'Running on Meta\'s test number for now. The live number moves over when Denver says so.'}</div>
+  </div></div>`;
+  document.getElementById('cust').innerHTML = setupCard();
+}
+function setupCard(){
+  if (!INBOX) return '';
+  return `<h3>Setup</h3><div class="setup">
+    <div>${INBOX.connected ? '✓' : '○'} <b>Sending</b>: ${INBOX.connected ? 'ready' : 'needs the WhatsApp access key adding to the vault'}</div>
+    <div style="margin-top:6px">○ <b>Receiving</b>: Meta's webhook still to be pointed at the system</div>
+    <div style="margin-top:6px">○ <b>Live number</b>: still on the WhatsApp Business app (07919 924968)</div></div>`;
+}
+
+async function openChat(contact, quiet){
+  SEL = contact; document.getElementById('body').classList.add('open');
+  if (!quiet) { renderList(); document.getElementById('chatwrap').innerHTML = '<div class="welcome"><div>Loading…</div></div>'; }
+  try {
+    const keepDraft = document.getElementById('draft') ? document.getElementById('draft').value : '';
+    const prev = CHAT && CHAT.contact === contact ? CHAT.messages.length : -1;
+    CHAT = await call('?contact=' + encodeURIComponent(contact));
+    if (quiet && prev === CHAT.messages.length) { renderCust(); return; }
+    renderChat(keepDraft && quiet ? keepDraft : '');
+    renderCust();
+    const t = (INBOX.threads || []).find(x => x.contact === contact);
+    if (t && t.unread) { t.unread = 0; renderList(); post({ action: 'read', contact }).catch(() => {}); }
+  } catch (e) { if (e.message !== 'login') toast(e.message, true); }
+  clearInterval(T2); T2 = setInterval(() => { if (!document.hidden && SEL) openChat(SEL, true); }, 8000);
+}
+function renderChat(draft){
+  const C = CHAT, t = (INBOX.threads || []).find(x => x.contact === C.contact) || { contact: C.contact };
+  const nm = (C.messages.find(m => m.contact_name) || {}).contact_name || t.name;
+  let html = '', lastDay = null, lastDir = null;
+  for (const m of C.messages) {
+    const d = new Date(m.at);
+    if (!lastDay || !sameDay(d, lastDay)) { html += `<div class="day">${esc(dayLabel(d))}</div>`; lastDir = null; }
+    const cont = lastDir === m.direction;
+    html += `<div class="b ${m.direction} ${cont ? 'cont' : 'first'}">${m.direction === 'out' && m.sent_by && !cont ? `<span class="by">${esc(m.sent_by)}</span>` : ''}${esc(m.body || '[' + (m.type || 'message') + ']')}<span class="meta">${hm(d)}${m.direction === 'out' ? TICK(m.status) : ''}</span></div>`;
+    lastDay = d; lastDir = m.direction;
+  }
+  const canSend = INBOX.connected && C.window_open;
+  const why = !INBOX.connected ? 'Sending isn\'t set up yet, so replies are switched off for now.' : !C.window_open ? 'It\'s been over 24 hours since they last messaged. WhatsApp only allows an approved template now, so give them a ring or wait for them to message.' : '';
+  if (C.window_open && INBOX.connected && C.window_until) { const left = (new Date(C.window_until) - Date.now()) / 36e5; if (left < 3) html += `<div class="hint">Free reply window closes in ${left < 1 ? Math.max(1, Math.round(left * 60)) + ' min' : Math.round(left) + ' hr'}.</div>`; }
+  document.getElementById('chatwrap').innerHTML = `
+    <div class="chead">
+      <button class="back" id="back" aria-label="Back">‹</button>
+      <div class="av" style="background:${colour(C.contact)};width:40px;height:40px;font-size:14px">${esc(initials(nm || (C.customer && C.customer.customer) || ''))}</div>
+      <div class="who"><b>${esc(nm || fmtNum(C.contact))}</b><span>${esc(fmtNum(C.contact))}${C.customer && C.customer.customer ? ' · ' + esc(C.customer.customer) : ''}</span></div>
+      <button class="ibtn" id="custbtn">Customer</button>
+      ${t.done ? '<button class="ibtn" id="reopen">Reopen</button>' : '<button class="ibtn green" id="done">Mark done</button>'}
+    </div>
+    <div class="msgs" id="msgs">${html || '<div class="day">No messages</div>'}${why ? `<div class="hint">${esc(why)}</div>` : ''}</div>
+    <div class="quick">${QUICK.map((q, i) => `<button data-q="${i}" ${canSend ? '' : 'disabled'}>${esc(q[0])}</button>`).join('')}</div>
+    <div class="compose">
+      <textarea id="draft" rows="1" placeholder="${canSend ? 'Type a message' : 'Replies are off for this chat'}" ${canSend ? '' : 'disabled'}>${esc(draft || '')}</textarea>
+      <button class="send" id="send" ${canSend ? '' : 'disabled'} aria-label="Send"><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z" fill="${canSend ? '#06150F' : '#8696A0'}"/></svg></button>
+    </div>`;
+  const ms = document.getElementById('msgs'); ms.scrollTop = ms.scrollHeight;
+}
+const QUICK = [
+  ['Thanks, on it', 'Thanks for your message, we\'re on it and will come back to you shortly.'],
+  ['Ready to collect', 'Hi, your order is ready to collect. Just give your name or order number at the counter.'],
+  ['Out for delivery', 'Hi, your order is out for delivery today.'],
+  ['Account details?', 'Could you send your account name or postcode so we can find your account?'],
+  ['Sending a quote', 'Thanks, we\'ll put a quote together and email it over shortly.'],
+];
+function renderCust(){
+  const C = CHAT; if (!C) return;
+  const cu = C.customer || {}, th = C.thread || {};
+  const team = (INBOX.team || []);
+  const orders = (cu.orders || []).map(o => `<div class="ord"><div>${esc(o.no)}<br><span>${new Date(o.date).toLocaleDateString('en-GB')} · ${esc(String(o.status || '').toLowerCase())}</span></div><div>${gbp(o.total)}</div></div>`).join('');
+  const quotes = (cu.quotes || []).map(o => `<div class="ord"><div>${esc(o.no)}<br><span>${new Date(o.date).toLocaleDateString('en-GB')}</span></div><div>${gbp(o.total)}</div></div>`).join('');
+  document.getElementById('cust').innerHTML = `
+    <h3>Customer</h3>
+    <div class="card">${cu.customer
+      ? `<div class="name">${esc(cu.customer)}</div><div class="s">${th.customer_override ? 'Linked by hand' : '<span class="ok">Matched by phone number</span>'}${cu.rep ? ' · Rep: ' + esc(cu.rep) : ''}</div>`
+      : `<div class="name">${esc(fmtNum(C.contact))}</div><div class="s warn">${cu.cash ? 'Only seen on cash sales' : 'No Cin7 customer with this number'}</div>`}
+      <div class="field"><label>${cu.customer ? 'Wrong customer? Link a different one' : 'Link to a Cin7 customer'}</label>
+        <div style="display:flex;gap:6px"><input id="linkname" list="custlist" placeholder="Customer name as in Cin7" value="${esc(th.customer_override || '')}" style="flex:1;min-width:0"><button class="ibtn" id="linkbtn">Save</button></div>
+        <datalist id="custlist"></datalist></div>
+    </div>
+    ${orders ? `<h3>Recent orders</h3><div class="card">${orders}</div>` : ''}
+    ${quotes ? `<h3>Open quotes</h3><div class="card">${quotes}</div>` : ''}
+    <h3>Chat</h3>
+    <div class="card">
+      <div class="field" style="margin-top:0"><label>Looking after this chat</label>
+        <select id="assign"><option value="">Nobody yet</option>${team.map(n => `<option ${th.assigned_to === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+    </div>
+    <h3>Actions</h3>
+    <div class="card acts">
+      <button class="act" disabled>Raise draft order in Cin7<small>Coming next</small></button>
+      <button class="act" disabled>Start a quote<small>Coming next</small></button>
+      <button class="act" disabled>Log to HubSpot<small>Coming next</small></button>
+    </div>
+    ${setupCard()}`;
+}
+
+async function send(text){
+  if (SENDING || !SEL) return; text = String(text || '').trim(); if (!text) return;
+  SENDING = true; const btn = document.getElementById('send'); if (btn) btn.disabled = true;
+  try { await post({ action: 'send', contact: SEL, text }); const d = document.getElementById('draft'); if (d) d.value = ''; await openChat(SEL, true); loadInbox(true); }
+  catch (e) { if (e.message !== 'login') toast(e.message, true); }
+  finally { SENDING = false; const b = document.getElementById('send'); if (b) b.disabled = false; }
+}
+async function act(body, msg){ try { await post(body); if (msg) toast(msg); await loadInbox(true); if (SEL) openChat(SEL); } catch (e) { if (e.message !== 'login') toast(e.message, true); } }
+
+document.addEventListener('click', e => {
+  const r = e.target.closest('.row'); if (r) return openChat(r.dataset.c);
+  const c = e.target.closest('.chip'); if (c) { FILTER = c.dataset.f; return renderList(); }
+  const q = e.target.closest('[data-q]'); if (q) { const d = document.getElementById('draft'); if (d) { d.value = QUICK[+q.dataset.q][1]; d.focus(); } return; }
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'send') return send(document.getElementById('draft').value);
+  if (id === 'done') return act({ action: 'done', contact: SEL }, 'Marked done');
+  if (id === 'reopen') return act({ action: 'reopen', contact: SEL }, 'Reopened');
+  if (id === 'linkbtn') return act({ action: 'link', contact: SEL, customer: document.getElementById('linkname').value }, 'Customer link saved');
+  if (id === 'back') { SEL = null; CHAT = null; clearInterval(T2); document.getElementById('body').classList.remove('open'); renderList(); return renderWelcome(); }
+  if (id === 'custbtn') return document.getElementById('body').classList.toggle('showcust');
+  if (document.getElementById('body').classList.contains('showcust') && !e.target.closest('.cust')) document.getElementById('body').classList.remove('showcust');
+});
+document.addEventListener('change', e => { if (e.target.id === 'assign') act({ action: 'assign', contact: SEL, to: e.target.value }, e.target.value ? 'Given to ' + e.target.value : 'Unassigned'); });
+document.addEventListener('keydown', e => { if (e.target.id === 'draft' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e.target.value); } });
+document.addEventListener('input', e => { if (e.target.id === 'draft') { e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; } });
+document.getElementById('q').addEventListener('input', e => { Q = e.target.value; renderList(); });
+
+if (token) start(); else showLogin();
+TSDAuth.mount(t => { token = t; start(); });
+</script>
+</body>
+</html>
