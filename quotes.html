@@ -193,8 +193,9 @@ function start(){
 }
 
 // ---------- render ----------
-const STAGE = {appointmentscheduled:'Contacted', qualifiedtobuy:'Quote sent', presentationscheduled:'Followed up', decisionmakerboughtin:'Followed up twice', '1469012232':'Going ahead later', closedwon:'Won', closedlost:'Lost', '1433181613':'Archived'};
-const FU = {no_answer:'No answer', spoke:'Spoke', later:'Going ahead later', lost:'Lost', remind:'Reminder', note:'Note'};
+const STAGE = {appointmentscheduled:'Contacted', qualifiedtobuy:'Quote sent', presentationscheduled:'Followed up', decisionmakerboughtin:'Followed up twice', '1469012232':'Going ahead later', closedwon:'Won', closedlost:'Lost', '1433181613':'Archived', '1521692771':'Went with another quote'};
+const FU = {no_answer:'No answer', spoke:'Spoke', later:'Going ahead later', lost:'Lost', superseded:'Went with another quote', remind:'Reminder', note:'Note'};
+const CLOSED = ['won','lost','superseded'];
 function matches(q){
   if (!query) return true;
   const hay = [q.no, q.customer, q.contact, q.phone, q.email, ...(q.lines || []).flatMap(l => [l.sku, l.name])].join('|').toLowerCase();
@@ -214,7 +215,7 @@ function card(q){
   const hsLink = q.deal_id ? `<a class="btn sm" href="https://app.hubspot.com/contacts/${portal}/record/0-3/${q.deal_id}" target="_blank" rel="noopener">HubSpot ↗</a>` : '';
   const lines = (q.lines || []).slice(0, 3).map(l => `${(+l.qty).toLocaleString('en-GB')}× ${esc(l.name || l.sku)}`).join(' · ') + ((q.line_count || 0) > 3 ? ` · +${q.line_count - 3} more` : '');
   const due = q.next ? (q.next < D.today ? `<b class="bad">chase was due ${dmy(q.next)}</b>` : q.next === D.today ? '<b class="warn">chase today</b>' : `next chase ${dmy(q.next)}`) : '';
-  const live = q.bucket !== 'won' && q.bucket !== 'lost';
+  const live = !CLOSED.includes(q.bucket);
   return `<div class="qcard ${cls}">
     <div class="qtop"><span class="no">${esc(q.no)}</span><span class="qamt">${gbp(q.amount)}</span></div>
     <div class="qcust">${esc(q.customer)}${q.contact && q.contact !== q.customer ? ` <span class="qmeta">· ${esc(q.contact)}</span>` : ''}</div>
@@ -224,12 +225,13 @@ function card(q){
       ${q.cold && live ? '<span class="tag t-over">Gone cold: 45+ days quiet</span>' : ''} ${q.close_date && q.bucket === 'later' ? `<span class="qmeta">expected ${dmy(q.close_date)}</span>` : ''} <span class="qmeta">${due}</span></div>
     ${lines ? `<div class="qlines">${lines}</div>` : ''}
     ${lf ? `<div class="lastfu">${FU[lf.kind] || esc(lf.kind)} · ${ago(lf.at)} by ${esc(lf.by)}${lf.reason ? ' · ' + esc(lf.reason) : ''}${lf.note ? `<br><span class="muted">“${esc(lf.note)}”</span>` : ''}</div>` : (live ? '<div class="qmeta">No follow-up logged yet.</div>' : '')}
-    ${q.lost_reason && q.bucket === 'lost' ? `<div class="qmeta">Lost: ${esc(q.lost_reason)}</div>` : ''}
+    ${q.lost_reason && q.bucket === 'lost' ? `<div class="qmeta">Lost: ${esc(q.lost_reason)}</div>` : ''}${q.lost_reason && q.bucket === 'superseded' ? `<div class="qmeta">${esc(q.lost_reason)} (not counted as lost)</div>` : ''}
     ${q.error && !q.deal_id ? `<div class="qmeta bad">HubSpot: ${esc(q.error)}</div>` : ''}
     <div class="qbtns">${live ? `
       <button class="btn no" onclick="fu('${q.id}','no_answer')">No answer</button>
       <button class="btn" onclick="fu('${q.id}','spoke')">Spoke</button>
       <button class="btn later" onclick="fu('${q.id}','later')">Going ahead later</button>
+      <button class="btn" onclick="fu('${q.id}','superseded')" title="They had two quotes from us and went with the other one">Went with other quote</button>
       <button class="btn lost" onclick="fu('${q.id}','lost')">Lost</button>
       <button class="btn sm" onclick="fu('${q.id}','note')">Note</button>` : ''}${hsLink}</div>
   </div>`;
@@ -242,8 +244,8 @@ function render(){
   if (!D) return;
   const all = D.quotes.filter(matches);
   const by = b => all.filter(q => q.bucket === b);
-  const due = by('due').sort((a, b) => (b.cold ? 0 : 1) - (a.cold ? 0 : 1) || (+b.amount) - (+a.amount)), fresh = by('fresh'), later = by('later').sort((a, b) => String(a.close_date).localeCompare(String(b.close_date))), booked = by('booked'), closed = all.filter(q => q.bucket === 'won' || q.bucket === 'lost');
-  const open = D.quotes.filter(q => q.bucket !== 'won' && q.bucket !== 'lost');
+  const due = by('due').sort((a, b) => (b.cold ? 0 : 1) - (a.cold ? 0 : 1) || (+b.amount) - (+a.amount)), fresh = by('fresh'), later = by('later').sort((a, b) => String(a.close_date).localeCompare(String(b.close_date))), booked = by('booked'), closed = all.filter(q => CLOSED.includes(q.bucket));
+  const open = D.quotes.filter(q => !CLOSED.includes(q.bucket));
   const st = D.stats || {};
   const wr = st.v ? Math.round(100 * st.won_v / st.v) : null;
   const pick = me?.is_admin ? `<select onchange="setView(this.value)"><option value="">My quotes</option><option value="all" ${view==='all'?'selected':''}>Everyone</option>${(D.reps || []).filter(r => r !== me.rep).map(r => `<option ${view===r?'selected':''}>${esc(r)}</option>`).join('')}</select>` : '';
@@ -263,7 +265,7 @@ function render(){
     ${section('New this week', 'give them a couple of days', fresh)}
     ${section('Going ahead later', 'customer said yes, just not yet', later)}
     ${section('Chase booked', 'next chase is in the diary', booked, false)}
-    ${section('Closed in the last 2 weeks', 'won when it became an order in Cin7', closed, false)}
+    ${section('Closed in the last 2 weeks', 'won when it became an order in Cin7; includes quotes replaced by another one', closed, false)}
     <footer>${D.synced ? 'HubSpot synced ' + ago(D.synced) + ' · ' : ''}Quotes appear here once raised in Cin7 and land in HubSpot within 5 minutes. Things logged straight into HubSpot (calls, emails, tasks) count too.</footer>`;
   window.scrollTo(0, keep);
   const qi = document.getElementById('q'); let t;
@@ -282,6 +284,13 @@ function fu(id, kind){
   if (kind === 'spoke') mid = `<textarea id="fnote" rows="3" placeholder="What did they say? e.g. comparing prices, waiting on their client"></textarea><div class="sub" style="color:var(--ink)">Chase again in</div>${dayChips(7, [[2,'2 days'],[7,'A week'],[14,'2 weeks'],[30,'A month']])}`;
   if (kind === 'later') mid = `<div class="sub" style="color:var(--ink)">When are they going ahead? You'll get a HubSpot task that day, and it stays on this screen until then.</div><input type="date" id="fdate" min="${D.today}" value="${addDays(21)}"><textarea id="fnote" rows="2" placeholder="e.g. Job starts mid Nov, waiting on planning"></textarea>`;
   if (kind === 'lost') { mid = `<select id="freason">${REASONS.map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select><textarea id="fnote" rows="2" placeholder="Optional: who did they go with, what price beat us?"></textarea>`; go = 'Mark as lost'; }
+  if (kind === 'superseded') {
+    const others = D.quotes.filter(x => x.id !== q.id && x.customer === q.customer);
+    mid = `<div class="sub" style="color:var(--ink)">Which quote did they go with? This closes ${esc(q.no)} without counting it as lost or against the win rate.</div>
+      <select id="fother">${others.map(x => `<option value="${esc(x.no)}">${esc(x.no)} · ${gbp(x.amount)}${x.bucket === 'won' ? ' (won)' : ''}</option>`).join('')}<option value="">Another quote (not listed)</option></select>
+      <textarea id="fnote" rows="2" placeholder="Optional: why that one? e.g. cheaper option, different tile"></textarea>`;
+    go = 'Close this quote';
+  }
   if (kind === 'note') mid = `<textarea id="fnote" rows="3" placeholder="Note for the deal in HubSpot"></textarea>`;
   modal(`${head}${mid}<div class="err" id="ferr"></div><div class="row"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn go" id="fok">${go}</button></div>`);
   let days = kind === 'no_answer' ? 2 : 7;
@@ -289,9 +298,9 @@ function fu(id, kind){
   setTimeout(() => document.getElementById('fnote')?.focus(), 50);
   document.getElementById('fok').onclick = async () => {
     const b = document.getElementById('fok'); b.disabled = true; b.textContent = 'Saving to HubSpot…';
-    const body = {action:'follow', id, kind, note: document.getElementById('fnote')?.value || '', days, date: document.getElementById('fdate')?.value, reason: document.getElementById('freason')?.value};
+    const body = {action:'follow', id, kind, note: document.getElementById('fnote')?.value || '', days, date: document.getElementById('fdate')?.value, reason: document.getElementById('freason')?.value, other: document.getElementById('fother')?.value};
     try { const j = await api('', body); if (!j.ok) throw new Error(j.error);
-      closeModal(); toast(kind === 'lost' ? `${q.no} marked lost in HubSpot` : j.due ? `Logged in HubSpot · next chase ${dmy(j.due)}` : 'Logged in HubSpot'); refresh(); }
+      closeModal(); toast(kind === 'lost' ? `${q.no} marked lost in HubSpot` : kind === 'superseded' ? `${q.no} closed: went with another quote` : j.due ? `Logged in HubSpot · next chase ${dmy(j.due)}` : 'Logged in HubSpot'); refresh(); }
     catch(x){ document.getElementById('ferr').textContent = x.message || "Couldn't save"; b.disabled = false; b.textContent = 'Try again'; }
   };
 }
