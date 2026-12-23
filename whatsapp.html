@@ -30,7 +30,8 @@ button{cursor:pointer}
 #login{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px;background:var(--bg)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--w-head);border:1px solid var(--w-green);border-radius:10px;padding:9px 16px;z-index:60;display:none;max-width:90vw}
 
-#app{height:100vh;display:none;flex-direction:column}
+#app{height:100vh;display:none;flex-direction:column;background:var(--w-app);color:var(--w-ink);font-family:var(--body)}
+#app,#app input,#app select,#app textarea{color-scheme:dark}
 .top{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--w-head);border-bottom:1px solid var(--w-line);flex-wrap:wrap}
 .logo{width:34px;height:34px;flex:none}
 .top h1{margin:0;font-weight:600;font-size:19px;letter-spacing:.2px}
@@ -60,7 +61,7 @@ button{cursor:pointer}
 .row{display:flex;gap:12px;align-items:center;padding:10px 14px;border:0;background:none;width:100%;text-align:left;border-bottom:1px solid var(--w-line)}
 .row:hover{background:var(--w-hover)}.row.sel{background:var(--w-sel)}
 .av{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:16px;color:#fff}
-.row .mid{flex:1;min-width:0}
+.row .rmid{flex:1;min-width:0}
 .row .l1,.row .l2{display:flex;gap:8px;align-items:baseline}
 .row .nm{font-size:16px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .tm{font-size:12px;color:var(--w-mute);flex:none}
@@ -72,7 +73,7 @@ button{cursor:pointer}
 .empty{padding:28px 20px;color:var(--w-mute);line-height:1.5;font-size:14px}
 
 /* conversation */
-.chat{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--w-wall);
+.chatwrap{background-color:var(--w-wall);
   background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px),radial-gradient(rgba(255,255,255,.02) 1px,transparent 1.2px);
   background-size:22px 22px,22px 22px;background-position:0 0,11px 11px}
 .chead{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--w-head);border-left:1px solid var(--w-line)}
@@ -141,6 +142,7 @@ button{cursor:pointer}
   .b{max-width:85%}
 }
 .chatwrap{display:flex;flex-direction:column;min-height:0;min-width:0}
+.chatwrap .welcome{background:var(--w-head)}
 </style>
 <script src="theme.js?v=20261126a"></script>
 </head>
@@ -236,7 +238,7 @@ function renderList(){
     const nm = label(t);
     return `<button class="row ${SEL === t.contact ? 'sel' : ''}" data-c="${esc(t.contact)}">
       <div class="av" style="background:${colour(t.contact)}">${esc(initials(t.name || t.customer || ''))}</div>
-      <div class="mid">
+      <div class="rmid">
         <div class="l1"><span class="nm">${esc(nm)}</span><span class="tm ${t.unread ? 'new' : ''}">${esc(listTime(t.at))}</span></div>
         <div class="l2"><span class="pv">${t.last_dir === 'out' ? '<span style="color:var(--w-tick)">✓✓</span> ' : ''}${esc(t.last || '')}</span>${t.unread ? `<span class="badge">${t.unread}</span>` : ''}</div>
         <div class="sub ${t.customer ? '' : 'nomatch'}">${t.customer ? esc(t.customer) : 'Not matched to a customer'}${t.assigned ? ' · ' + esc(t.assigned) : ''}${t.done ? ' · Done' : ''}</div>
