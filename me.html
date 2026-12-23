@@ -434,7 +434,7 @@ function buildNav(j){
   // 18 Dec: Clearance manager (dead and slow stock). Denver edits, Morgan views; the clearance API enforces it (ea_settings.clearance_access). Admins can open it too.
   if (admin || (j.me && ['Denver', 'Morgan'].includes(j.me.name))) SCREENS.set('clearance', { id: 'clearance', name: 'Clearance', url: './clearance.html?v=20261218b' });
   // 22 Dec: Price rise (raises Cin7 Price Tier 1). Admins only; the pricerise API also checks ea_settings.pricerise_access before anything changes.
-  if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261222b' });
+  if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261223a' });
   // 23 Dec: WhatsApp inbox. Admins plus Denver, Coty and Morgan for now; the whatsapp API enforces it (settings.wa_access). Keep in step.
   if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223d' });
   // 23 Dec: Time off (leave requests -> Rosena/admins approve -> booked into Xero payroll). Everyone; own leave and approvals sit behind a PIN re-check in the page.
