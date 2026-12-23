@@ -436,7 +436,7 @@ function buildNav(j){
   // 22 Dec: Price rise (raises Cin7 Price Tier 1). Admins only; the pricerise API also checks ea_settings.pricerise_access before anything changes.
   if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261222b' });
   // 23 Dec: WhatsApp inbox. Admins plus Denver, Coty and Morgan for now; the whatsapp API enforces it (settings.wa_access). Keep in step.
-  if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223a' });
+  if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223b' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
