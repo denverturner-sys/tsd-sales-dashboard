@@ -436,7 +436,7 @@ function buildNav(j){
   // 22 Dec: Price rise (raises Cin7 Price Tier 1). Admins only; the pricerise API also checks ea_settings.pricerise_access before anything changes.
   if (admin) SCREENS.set('pricerise', { id: 'pricerise', name: 'Price rise', url: './pricerise.html?v=20261222b' });
   // 23 Dec: WhatsApp inbox. Admins plus Denver, Coty and Morgan for now; the whatsapp API enforces it (settings.wa_access). Keep in step.
-  if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223b' });
+  if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223d' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
@@ -491,7 +491,7 @@ function ensureShell(j){
   if (!sp) CUR = { m: 'system', d: 'home', p: '@home' };
   showPage(CUR.m, CUR.d, CUR.p);
   mountReport();
-  mountTeams();
+  mountTeams().finally(mountWA);
   mountHelp().then(mountSearch, mountSearch);
   mountBell();
   sysStatus();
@@ -986,6 +986,45 @@ function mountReport(){
 }
 function openReport(){ document.getElementById('repBox').style.display = 'flex'; setTimeout(() => document.getElementById('repT').focus(), 50); }
 
+// 23 Dec: WhatsApp bubble, sits above the Teams one. Opens the WhatsApp inbox (whatsapp.html) in a popup; the red count is chats with
+// something new. Pushes ("New WhatsApp message from X", no message text) come from the whatsapp function and open this popup on that chat.
+// Only for people with the WhatsApp screen (admins + settings.wa_access).
+const WA_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/whatsapp';
+let WA = { on: false, timer: null };
+function mountWA(){
+  if (document.getElementById('waBtn') || !SCREENS.has('whatsapp')) return;
+  WA.on = true;
+  const up = !!document.getElementById('tmBtn');
+  const css = document.createElement('style');
+  css.textContent = `#waBtn{position:fixed;right:16px;bottom:${up ? 120 : 64}px;z-index:900;background:#25D366;color:#fff;border:0;border-radius:50%;width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+  #waBtn svg{width:28px;height:28px}#waBtn b{display:none;position:absolute;top:-4px;right:-4px;background:var(--bad);color:#fff;border-radius:999px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px;font:700 12px Barlow,'Segoe UI',Arial,sans-serif}#waBtn.has b{display:block}
+  #waBox{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;padding:14px;z-index:1000}
+  #waPanel{position:relative;background:#111B21;border-radius:14px;width:min(1400px,100%);height:min(860px,94vh);overflow:hidden;border:1px solid #222D34}
+  #waPanel iframe{width:100%;height:100%;border:0;display:block}
+  #waClose{position:absolute;top:10px;right:12px;z-index:2;background:#2A3942;color:#E9EDEF;border:0;border-radius:8px;padding:7px 12px;font:600 14px Barlow,'Segoe UI',Arial,sans-serif;cursor:pointer}
+  @media (max-width:860px){#waBtn{bottom:calc(${up ? 132 : 76}px + env(safe-area-inset-bottom,0px))}}
+  @media (max-width:760px){#waBox{padding:0}#waPanel{height:100%;border-radius:0}}`;
+  document.head.appendChild(css);
+  const b = document.createElement('button'); b.id = 'waBtn'; b.title = 'WhatsApp'; b.setAttribute('aria-label', 'WhatsApp');
+  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3.2c-4.9 0-8.8 3.8-8.8 8.5 0 1.6.5 3.2 1.3 4.5L3.4 20.6l4.6-1.2c1.2.6 2.6 1 4 1 4.9 0 8.8-3.8 8.8-8.6S16.9 3.2 12 3.2z" fill="#fff"/><path d="M9 7.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .5.4l.7 1.7c.1.2 0 .3 0 .4l-.4.6c-.1.1-.1.3 0 .5.6 1.1 1.5 1.9 2.6 2.4.2.1.3.1.5-.1l.6-.7c.1-.2.3-.2.5-.1l1.6.8c.2.1.3.2.3.4 0 .4-.1 1.1-.8 1.5-.6.4-1.4.4-2.5-.1-1.6-.6-2.8-1.8-3.7-3.2-.8-1.2-.8-2.4-.3-3.1z" fill="#25D366"/></svg><b id="waCnt">0</b>';
+  b.onclick = () => openWA(''); document.body.appendChild(b);
+  const box = document.createElement('div'); box.id = 'waBox';
+  box.innerHTML = '<div id="waPanel"><button id="waClose">Close</button><iframe id="waFrame" title="WhatsApp"></iframe></div>';
+  document.body.appendChild(box);
+  box.addEventListener('click', e => { if (e.target === box) closeWA(); });
+  document.getElementById('waClose').onclick = closeWA;
+  waCount(); WA.timer = setInterval(() => { if (!document.hidden) waCount(); }, 30000);
+}
+async function waCount(){
+  try { const r = await fetch(WA_API + '?count=1', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }); const j = await r.json(); if (!j.ok) return;
+    document.getElementById('waCnt').textContent = j.unread; document.getElementById('waBtn').classList.toggle('has', j.unread > 0); } catch(e){}
+}
+function openWA(contact){
+  const f = document.getElementById('waFrame');
+  f.src = './whatsapp.html?v=20261223d&embed=1' + (contact ? '&open=' + encodeURIComponent(contact) : '');
+  document.getElementById('waBox').style.display = 'flex';
+}
+function closeWA(){ document.getElementById('waBox').style.display = 'none'; document.getElementById('waFrame').src = 'about:blank'; waCount(); }
 // 11 Nov: "Ask Bob" helper, bottom right above the Teams bubble. Answers how-do-I questions from the Bob guide (bob-help function).
 // It never sees orders, stock or customers. Each person has a daily question limit; when it runs out they get a plain warning and it resets at midnight.
 const HELP_API = 'https://uppxdrihpxsygaorffro.supabase.co/functions/v1/bob-help';
@@ -1308,6 +1347,7 @@ window.addEventListener('message', e => { const g = e.origin === location.origin
 async function gotoNotif(id, screen, ref, unread){
   closeBell();
   if (screen === 'teams') { if (TM.on) openTeams(); return; }
+  if (screen === 'whatsapp' && WA.on) { openWA(ref); return; }   // 23 Dec: WhatsApp pushes open the popup on that chat
   if (screen === 'search') { gsOpen(true); return; }   // 11 Nov: announcement notifications can open the search box
   if (unread) { try { await nApi('', { action: 'read', id }); } catch(e){} pollBell(); }
   if (screen === 'support') { openSupport(); } else { const at = locate(screen); if (!at) return; showPage(at.m, at.d, screen); }
