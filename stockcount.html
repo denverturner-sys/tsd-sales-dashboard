@@ -92,7 +92,7 @@ const qs = new URLSearchParams(location.search);
 let token = store.get('tsd_me_token'), ME = null, tab = (qs.get('open') || qs.get('count')) ? 'counts' : 'count', busy = false;
 let site = store.get('sc_site') || 'Wootton Bassett', suppliers = null, supplier = '', zero = false, blind = false, scanAdd = true, scanner = null, lastCode = '', lastAt = 0, unknown = null, hits = [], qseq = 0, qtimer;
 let lines = null, vals = {}, loaded = {}, filter = '', note = '', result = null, err = '';
-let counts = null, detail = null;
+let counts = null, detail = null, rev = {}, working = '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num = v => (+v).toLocaleString('en-GB', {maximumFractionDigits: 2});
 const A = () => document.getElementById('app');
@@ -155,8 +155,47 @@ async function submit(){
   busy = false; render();
 }
 async function loadCounts(){ counts = null; render(); try { counts = (await api('view=counts&site=' + encodeURIComponent(site))).counts; } catch(x){ if (x.message !== 'login') err = x.message; } render(); }
-async function openCount(id){ tab = 'counts'; try { detail = await api('view=count&id=' + id + '&site=' + encodeURIComponent(site)); } catch(x){ if (x.message !== 'login') err = x.message; } render(); }
-async function markAdjusted(id){ if (!confirm('Tick this count off? Only do this once the adjustments are made in Cin7.')) return;
+async function openCount(id){ tab = 'counts'; try { detail = await api('view=count&id=' + id + '&site=' + encodeURIComponent(site)); rev = {};
+  for (const l of detail.lines) if (l.variance !== 0) rev[l.id] = { inc: l.decision !== 'skip', final: l.final_qty != null ? +l.final_qty : +l.counted }; } catch(x){ if (x.message !== 'login') err = x.message; } render(); }
+// ---------- review (24 Dec): Toby / admins tick lines, change numbers, then send to Cin7 and complete it from here ----------
+function revLines(){ return Object.keys(rev).map(id => ({ id: +id, include: rev[id].inc, final: rev[id].final })); }
+function setRev(id, k, v){ if (!rev[id]) return; rev[id][k] = k === 'inc' ? v : (v === '' ? '' : +v); const l = detail.lines.find(x => x.id === id);
+  const e = document.getElementById('adj' + id); if (e && l) { const d = rev[id].final === '' ? 0 : rev[id].final - l.expected_now; e.textContent = rev[id].inc ? (d > 0 ? '+' : '') + num(d) : 'skip'; e.className = 'r ' + (!rev[id].inc ? 'm' : d > 0 ? 'pos' : 'neg'); }
+  const tr = document.getElementById('rv' + id); if (tr) tr.style.opacity = rev[id].inc ? 1 : .45; revSum(); }
+function revSum(){ const e = document.getElementById('revsum'); if (!e) return; const v = Object.values(rev), n = v.filter(x => x.inc).length; e.textContent = `${n} of ${v.length} lines ticked to adjust`; }
+function bulk(on){ for (const id in rev) rev[id].inc = on; render(); }
+function allCounted(){ for (const l of detail.lines) if (rev[l.id]) rev[l.id].final = +l.counted; render(); }
+async function step(action, label){
+  const c = detail.count; err = '';
+  if (action === 'push') { const n = Object.values(rev).filter(x => x.inc).length; if (!n) { err = 'Nothing ticked.'; return render(); }
+    if (Object.values(rev).some(x => x.inc && (x.final === '' || !isFinite(x.final) || x.final < 0))) { err = 'Every ticked line needs a number.'; return render(); }
+    if (!confirm(`Send ${n} line${n > 1 ? 's' : ''} to Cin7 as a DRAFT stock adjustment?\n\nNothing changes in Cin7 stock until you press Complete.`)) return; }
+  if (action === 'complete' && !confirm(`Complete ${c.cin7_number || 'the draft'} in Cin7?\n\nThis changes the stock in Cin7. It applies each difference to whatever Cin7 has on hand right now.`)) return;
+  working = label; render();
+  try {
+    if (action === 'push' || action === 'review') await api('', { action: 'review', id: c.id, lines: revLines() });
+    if (action !== 'review') { const j = await api('', { action, id: c.id });
+      if (action === 'push' && j.mismatch && j.mismatch.length) alert('Sent as a draft. Heads up, Cin7 on hand had moved on some lines since Bob last synced:\n\n' + j.mismatch.join('\n') + '\n\nThat\'s fine: Complete applies the difference to what Cin7 has.'); }
+    working = ''; await openCount(c.id);
+  } catch(x){ working = ''; if (x.message !== 'login') { err = x.message; render(); } }
+}
+function historyHtml(c){ const h = c.history || []; if (!h.length) return '';
+  return `<div class="m" style="margin-top:12px"><b>History</b><br>${h.map(x => `${fdt(x.at)} · ${esc(x.by)}: ${esc(x.step)}${x.number ? ' (' + esc(x.number) + ')' : ''}${x.included != null ? ` · ${x.included} ticked, ${x.skipped} skipped` : ''}${x.error ? ' · ' + esc(x.error) : ''}`).join('<br>')}</div>`; }
+function reviewTable(c, d){
+  const sent = !!c.cin7_task_id, done = c.status === 'adjusted', edit = ME.can_review && !sent && !done;
+  if (!edit) return `<table><thead><tr><th>SKU</th><th>Product</th><th class="r">Bob had</th><th class="r">Counted</th><th class="r">${sent ? 'Cin7 change' : 'Adjust by'}</th></tr></thead><tbody>${d.map(l => {
+      const skip = l.decision === 'skip', fin = l.final_qty != null ? +l.final_qty : +l.counted;
+      return `<tr style="${skip ? 'opacity:.45' : ''}"><td class="sku">${esc(l.sku)}</td><td>${esc(l.name)}${skip ? '<div class="m">skipped</div>' : ''}${l.final_qty != null && +l.final_qty !== +l.counted ? `<div class="m">changed from ${num(l.counted)} to ${num(l.final_qty)} on review</div>` : ''}</td><td class="r">${num(l.expected_now)}</td><td class="r">${num(fin)}</td>
+      <td class="r ${fin - l.expected_now > 0 ? 'pos' : 'neg'}">${skip ? '–' : sent && l.cin7_new != null ? `${num(l.cin7_qoh)} → ${num(l.cin7_new)}` : (fin - l.expected_now > 0 ? '+' : '') + num(fin - l.expected_now)}</td></tr>`; }).join('')}</tbody></table>`;
+  return `<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button class="btn alt" onclick="bulk(true)">Tick all</button><button class="btn alt" onclick="bulk(false)">Untick all</button><button class="btn alt" onclick="allCounted()">Reset numbers to counted</button><span id="revsum" class="m" style="align-self:center"></span></div>
+    <table><thead><tr><th></th><th>SKU</th><th>Product</th><th class="r">Bob had</th><th class="r">Bob now</th><th class="r">Final count</th><th class="r">Adjust by</th></tr></thead><tbody>${d.map(l => { const r = rev[l.id], dd = r.final === '' ? 0 : r.final - l.expected_now;
+      return `<tr id="rv${l.id}" style="opacity:${r.inc ? 1 : .45}"><td><input type="checkbox" style="width:22px;height:22px" ${r.inc ? 'checked' : ''} onchange="setRev(${l.id},'inc',this.checked)"></td><td class="sku">${esc(l.sku)}</td>
+        <td>${esc(l.name)}${l.moved ? '<div class="m">stock moved during the count</div>' : ''}${l.on_hand_now != null && l.on_hand_now !== +l.expected_now ? `<div class="m">Bob's figure has changed since the count (sales or deliveries). Only the difference is applied.</div>` : ''}</td>
+        <td class="r">${num(l.expected_now)}</td><td class="r m">${l.on_hand_now != null ? num(l.on_hand_now) : ''}</td>
+        <td class="r"><input type="number" min="0" step="any" inputmode="decimal" style="width:90px;text-align:right" value="${r.final}" oninput="setRev(${l.id},'final',this.value)"><div class="m">counted ${num(l.counted)}</div></td>
+        <td id="adj${l.id}" class="r ${!r.inc ? 'm' : dd > 0 ? 'pos' : 'neg'}">${r.inc ? (dd > 0 ? '+' : '') + num(dd) : 'skip'}</td></tr>`; }).join('')}</tbody></table>`;
+}
+async function markAdjusted(id){ if (!confirm('Tick this count off? Only do this if the adjustments were done in Cin7 directly.')) return;
   try { await api('', {action:'adjusted', id}); await openCount(id); } catch(x){ err = x.message; render(); } }
 function csv(){
   const rows = [['SKU','Name','Unit','Bob had','Counted','Difference']].concat(detail.lines.map(l => [l.sku, l.name, l.uom || '', l.expected_now, l.counted, l.variance]));
@@ -168,12 +207,13 @@ const fdt = s => new Date(s).toLocaleString('en-GB', {day:'numeric', month:'shor
 function render(){
   const a = A(); a.style.display = ''; document.getElementById('login').style.display = 'none';
   if (!ME) { a.innerHTML = `<div class="m">Loading…</div>`; return; }
-  const head = `<div class="noprint"><div class="title">Stock count</div><div class="sub">Count what's on the shelf and submit. Any differences are passed on to be adjusted in Cin7.</div>
+  const head = `<div class="noprint"><div class="title">Stock count</div><div class="sub">Count what's on the shelf and submit. Differences go for review, then straight into Cin7 from here.</div>
     <div class="seg"><button class="${tab === 'count' ? 'on' : ''}" onclick="tab='count';detail=null;render()">New count</button>
     <button class="${tab === 'counts' ? 'on' : ''}" onclick="tab='counts';detail=null;loadCounts()">${ME.can_review ? 'All counts' : 'My counts'}</button></div>
     ${err ? `<div class="msg bad">${esc(err)}</div>` : ''}</div>`;
   a.innerHTML = head + (tab === 'count' ? countView() : countsView());
   if (tab === 'count' && lines) stat();
+  revSum();
 }
 function countView(){
   if (result) return `<div class="card noprint"><div class="msg ok">Submitted. ${result.counted} lines counted.</div>
@@ -204,16 +244,22 @@ function countsView(){
   if (detail) { const c = detail.count, ls = detail.lines, d = ls.filter(l => l.variance !== 0);
     return `<div class="card"><button class="btn alt noprint" onclick="detail=null;loadCounts()">← All counts</button>
       <h3 style="margin:12px 0 2px">${esc(c.site)} · ${esc(c.supplier === '*' ? 'All suppliers' : c.supplier)}</h3>
-      <div class="m">${esc(c.counted_by_name)} · ${fdt(c.counted_at)} · ${c.n_counted} counted · ${c.n_variance} different · <span class="tag ${c.status === 'adjusted' ? 'ok' : 'warn'}">${c.status === 'adjusted' ? 'Adjusted by ' + esc(c.adjusted_by) : 'Waiting for adjustment'}</span></div>
+      <div class="m">Counted by ${esc(c.counted_by_name)} · ${fdt(c.counted_at)} · ${c.n_counted} counted · ${c.n_variance} different${c.reviewed_by ? ' · reviewed by ' + esc(c.reviewed_by) : ''} · <span class="tag ${c.status === 'adjusted' ? 'ok' : 'warn'}">${c.status === 'adjusted' ? 'Adjusted by ' + esc(c.adjusted_by) + (c.cin7_number ? ' (' + esc(c.cin7_number) + ')' : '') : c.cin7_task_id ? 'Draft in Cin7' + (c.cin7_number ? ' ' + esc(c.cin7_number) : '') : 'Waiting for review'}</span></div>
+      ${c.cin7_error && c.status !== 'adjusted' ? `<div class="msg bad" style="margin-top:8px">${esc(c.cin7_error)}</div>` : ''}
+      ${working ? `<div class="msg ok" style="margin-top:8px">${esc(working)}</div>` : ''}
       ${c.note ? `<p>Note: ${esc(c.note)}</p>` : ''}
       <div class="noprint" style="display:flex;gap:8px;margin:10px 0"><button class="btn alt" onclick="csv()">Download CSV</button><button class="btn alt" onclick="print()">Print</button>
-      ${ME.can_review && c.status !== 'adjusted' ? `<button class="btn" onclick="markAdjusted(${c.id})">Mark adjusted</button>` : ''}</div>
-      ${d.length ? `<table><thead><tr><th>SKU</th><th>Product</th><th class="r">Bob had</th><th class="r">Counted</th><th class="r">Adjust by</th></tr></thead><tbody>${d.map(l => `<tr><td class="sku">${esc(l.sku)}</td><td>${esc(l.name)}${l.moved ? '<div class="m">stock moved during the count, check before adjusting</div>' : ''}</td><td class="r">${num(l.expected_now)}</td><td class="r">${num(l.counted)}</td><td class="r ${l.variance > 0 ? 'pos' : 'neg'}">${l.variance > 0 ? '+' : ''}${num(l.variance)}</td></tr>`).join('')}</tbody></table>` : '<div class="msg ok">Everything matched. Nothing to adjust.</div>'}
-      ${ls.length - d.length ? `<div class="m" style="margin-top:8px">${ls.length - d.length} lines matched exactly.</div>` : ''}</div>`; }
+      ${ME.can_review && c.status !== 'adjusted' && d.length && !c.cin7_task_id ? `<button class="btn alt" onclick="step('review','Saving…')">Save review</button><button class="btn" onclick="step('push','Sending to Cin7…')">Send to Cin7 as draft</button>` : ''}
+      ${ME.can_review && c.status !== 'adjusted' && c.cin7_task_id ? `<button class="btn" onclick="step('complete','Completing in Cin7…')">Complete in Cin7</button>` : ''}
+      ${ME.can_review && c.status !== 'adjusted' ? `<button class="btn alt" onclick="markAdjusted(${c.id})">Tick off by hand</button>` : ''}</div>
+      ${d.length ? reviewTable(c, d) : '<div class="msg ok">Everything matched. Nothing to adjust.</div>'}
+      ${ls.length - d.length ? `<div class="m" style="margin-top:8px">${ls.length - d.length} lines matched exactly.</div>` : ''}
+      ${ME.can_review && c.status !== 'adjusted' && d.length ? `<div class="m" style="margin-top:8px">${c.cin7_task_id ? 'It\'s in Cin7 as a draft. Complete applies each difference to what Cin7 has on hand at that moment.' : 'Untick anything you don\'t want adjusted and change any number that\'s wrong. Sending makes a draft in Cin7 so you can check it before stock changes.'}</div>` : ''}
+      ${historyHtml(c)}</div>`; }
   if (!counts) return `<div class="m">Loading…</div>`;
   if (!counts.length) return `<div class="card">No counts yet.</div>`;
   return `<div class="card">${counts.map(c => `<div class="row" onclick="openCount(${c.id})"><div><b>${esc(c.site)} · ${esc(c.supplier === '*' ? 'All suppliers' : c.supplier)}</b><div class="m">${esc(c.counted_by_name)} · ${fdt(c.counted_at)} · ${c.n_counted} counted</div></div>
-    <div style="text-align:right">${c.n_variance ? `<span class="tag ${c.status === 'adjusted' ? 'ok' : 'warn'}">${c.status === 'adjusted' ? 'Adjusted' : c.n_variance + ' to adjust'}</span>` : '<span class="tag ok">All matched</span>'}</div></div>`).join('')}</div>`;
+    <div style="text-align:right">${c.n_variance ? `<span class="tag ${c.status === 'adjusted' ? 'ok' : 'warn'}">${c.status === 'adjusted' ? 'Adjusted' : c.cin7_task_id ? 'Draft in Cin7' : c.n_variance + ' to adjust'}</span>` : '<span class="tag ok">All matched</span>'}</div></div>`).join('')}</div>`;
 }
 
 // ---------- scanning (10 Nov): scan a barcode to jump to the product and count it ----------
@@ -276,7 +322,7 @@ if (token) boot(); else showLogin();
 TSDAuth.mount(t => { document.getElementById('login').style.display = 'none'; token = t; boot(); });
 </script>
 <script>
-(function(){ const BUILD = '20261126001'; let newer = false;
+(function(){ const BUILD = '20261224001'; let newer = false;
   setInterval(async () => { try { if (!newer) { const t = await (await fetch(location.href, {cache:'reload'})).text(); const m = t.match(/const BUILD = '(\d+)'/); newer = !!(m && m[1] !== BUILD); }
     if (newer && !busy && !document.activeElement?.matches('input,textarea,select') && !Object.keys(vals).length) location.reload(); } catch(e){} }, 120000);
 })();
