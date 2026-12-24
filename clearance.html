@@ -102,13 +102,14 @@ const pc = n => n == null || !isFinite(n) ? '' : Math.round(n * 100) + '%';
 const CLASSES = {
   'Active': ['Active', 'p-good'], 'Slow 6-12m': ['Slow 6-12m', 'p-warn'], 'Dead 12m+': ['Dead 12m+', 'p-bad'], 'Dead - no sale on record': ['Dead, no sale on record', 'p-bad']
 };
-const RL = { cost: 'At cost', cost5: 'Cost +5%', cost10: 'Cost +10%', cost15: 'Cost +15%', off20: '20% off web price', hold: 'Hold (leave alone)' };
+const RL = { cost: 'At cost', cost5: 'Cost +5%', cost10: 'Cost +10%', cost15: 'Cost +15%', off20: '20% off web price', off40: '40% off web price', hold: 'Hold (leave alone)' };
 const UP = { cost: 0, cost5: .05, cost10: .10, cost15: .15 };
 const ST = { draft: ['Draft', 'p-mute'], staged: ['Staged', 'p-info'], test: ['On test site', 'p-warn'], live: ['Live', 'p-good'], ended: ['Ended', 'p-mute'] };
 const r2 = n => Math.round(n * 100) / 100;
 function priceFor(rule, it){
   if (rule === 'hold') return null;
   if (rule === 'off20') return it.web_price ? r2(it.web_price * .8) : null;
+  if (rule === 'off40') return it.web_price ? r2(it.web_price * .6) : null;
   return it.cost > 0 ? r2(it.cost * (1 + UP[rule])) : null;
 }
 const toast = (m, bad) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; t.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 9000 : 5000); };
@@ -280,7 +281,7 @@ function drawBody(it, det){
     const p = priceFor(k, it), mg = p && p > 0 && it.cost > 0 ? (p - it.cost) / p : null, below = p != null && it.cost > 0 && p < it.cost - .005, nosave = p != null && it.web_price && p >= it.web_price - .005;
     const on = r ? r.rule === k : (it.sug && it.sug.rule === k);
     return `<label class="opt ${r && r.rule === k ? 'on' : ''}"><input type="radio" name="rl" value="${k}" ${r && r.rule === k ? 'checked' : ''} ${!ME.edit || locked ? 'disabled' : ''}>
-      <span>${RL[k]}${it.sug && it.sug.rule === k && !r ? ' <span class="pill p-info">suggested</span>' : ''}${below ? ' <span class="pill p-bad">below cost</span>' : ''}${nosave ? ' <span class="pill p-warn">no saving</span>' : ''}${k !== 'hold' && p == null ? ' <span class="muted">(needs ' + (k === 'off20' ? 'a web price' : 'a cost') + ')</span>' : ''}</span>
+      <span>${RL[k]}${it.sug && it.sug.rule === k && !r ? ' <span class="pill p-info">suggested</span>' : ''}${below ? ' <span class="pill p-bad">below cost</span>' : ''}${nosave ? ' <span class="pill p-warn">no saving</span>' : ''}${k !== 'hold' && p == null ? ' <span class="muted">(needs ' + (k === 'off20' || k === 'off40' ? 'a web price' : 'a cost') + ')</span>' : ''}</span>
       <span class="n">${p != null ? '<b>' + gbp(p) + '</b>' + (mg != null ? ' <span class="muted">' + pc(mg) + ' margin</span>' : '') : ''}</span></label>`;
   }).join('');
   const mx = det ? Math.max(1, ...det.months.map(x => Number(x.units))) : 1;
