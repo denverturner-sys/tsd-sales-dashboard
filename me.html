@@ -438,7 +438,7 @@ function buildNav(j){
   // 23 Dec: WhatsApp inbox. Admins plus Denver, Coty and Morgan for now; the whatsapp API enforces it (settings.wa_access). Keep in step.
   if (admin || (j.me && ['Denver', 'Coty', 'Morgan'].includes(j.me.name))) SCREENS.set('whatsapp', { id: 'whatsapp', name: 'WhatsApp', url: './whatsapp.html?v=20261223d' });
   // 23 Dec: Time off (leave requests -> Rosena/admins approve -> booked into Xero payroll). Everyone; own leave and approvals sit behind a PIN re-check in the page.
-  SCREENS.set('leave', { id: 'leave', name: 'Time off', url: './leave.html?v=20261223a' });
+  SCREENS.set('leave', { id: 'leave', name: 'Time off', url: './leave.html?v=20261224a' });
   if (SCREENS.has('mysales')) SCREENS.set('mycalls', { id: 'mycalls', name: 'My calls', url: './calls.html?mine=1' });
   const has = id => id === '@system' ? admin : id.startsWith('@') ? true : SCREENS.has(id);
   const out = {};
