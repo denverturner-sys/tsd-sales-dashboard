@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* Time off (23 Dec 2026, Denver). Request holiday here; Rosena (or Etienne / Denver) approves; approved leave is booked into
+/* Time off (23 Dec 2026, Denver). Request holiday here; an admin approves; approved leave is booked into
    Xero Payroll so Phil sees it in the pay run, and goes on the Who's off board as "off" (never the reason).
    Your own leave and the approvals screen need your PIN again and lock themselves after 2 minutes idle.
    The API (function: leave) enforces all of that; nothing here is trusted. */
@@ -187,20 +187,19 @@ const addD = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); retur
 
 function mineView(){
   const M = MINE;
-  const avgDay = M.pattern ? (() => { const v = Object.values(M.pattern).filter(h => h > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 8; })() : 8;
+  const avgDay = M.pattern ? (() => { const v = Object.values(M.pattern).filter(h => h > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 9; })() : 9;
   const bal = M.balance;
   const left = bal ? bal.hours - bal.pending : null;
   let warn = '';
-  if (!M.linked) warn = `<div class="box bad">You're not linked to a Xero payroll record yet, so approved time off can't go into payroll. Rosena can sort that.</div>`;
-  else if (!bal) warn = `<div class="box">Holiday isn't set up on your Xero payroll record yet, so there's no balance to show and approved holiday won't book into payroll until it is. You can still ask; Rosena will see this too.</div>`;
-  if (M.linked && !M.has_pattern) warn += `<div class="box info">Xero doesn't know your working days yet, so hours are worked out as <b>8 hours a day, Monday to Friday</b>, skipping bank holidays. Rosena can adjust them when she approves.</div>`;
+  if (!M.linked) warn = `<div class="box bad">You're not linked to a Xero payroll record yet, so approved time off can't go into payroll yet. The office will sort that.</div>`;
+  else if (!bal) warn = `<div class="box">Holiday isn't set up on your Xero payroll record yet, so there's no balance to show and approved holiday won't book into payroll until it is. You can still ask, and it'll be sorted when it's reviewed.</div>`;
   const types = M.types;
   const one = F.start && F.end && F.start === F.end;
   const reqs = M.requests;
   const upcoming = reqs.filter(r => ['pending', 'approved'].includes(r.status) && r.end_date >= M.today);
   const past = reqs.filter(r => !upcoming.includes(r));
   return `<div class="tiles">
-      <div class="tile"><div class="s">${bal ? esc(bal.name) + ' left' : 'Holiday left'}</div><div class="v">${bal ? hrs(left).replace(' hours', '<span style="font-size:18px"> hrs</span>').replace(' hour', '<span style="font-size:18px"> hr</span>') : '–'}</div><div class="s">${bal ? `about ${Math.round(left / avgDay * 10) / 10} days${bal.pending ? ` · ${hrs(bal.pending)} waiting for approval` : ''}` : 'not set up in Xero yet'}</div></div>
+      <div class="tile"><div class="s">${bal ? esc(bal.name) + ' left' : 'Holiday left'}</div><div class="v">${bal ? (() => { const d = Math.round(left / avgDay * 10) / 10; return `${d}<span style="font-size:18px"> day${d === 1 ? '' : 's'}</span>`; })() : '–'}</div><div class="s">${bal ? `roughly · ${hrs(left)} left${bal.pending ? ` · ${hrs(bal.pending)} waiting for approval` : ''}` : 'not set up in Xero yet'}</div></div>
       <div class="tile"><div class="s">Waiting for approval</div><div class="v">${reqs.filter(r => r.status === 'pending').length}</div><div class="s">request${reqs.filter(r => r.status === 'pending').length === 1 ? '' : 's'}</div></div>
       <div class="tile"><div class="s">Booked</div><div class="v">${upcoming.filter(r => r.status === 'approved').length}</div><div class="s">coming up</div></div>
     </div>${warn}
@@ -211,9 +210,9 @@ function mineView(){
         <label>Last day off<input type="date" id="fEnd" value="${esc(F.end)}" min="${esc(F.start || M.today)}"></label>
         ${one ? `<label>How much<div class="seg">${[['day', 'All day'], ['am', 'Morning'], ['pm', 'Afternoon']].map(([v, l]) => `<button data-part="${v}" class="${F.part === v ? 'on' : ''}">${l}</button>`).join('')}</div></label>` : ''}
       </div>
-      <label style="display:block;margin-top:10px;font-size:12px;color:var(--muted);font-weight:600">Note for Rosena <span style="font-weight:400">(optional, only approvers see it)</span><textarea id="fNote" maxlength="300" placeholder="e.g. family wedding, can swap if needed">${esc(F.note)}</textarea></label>
+      <label style="display:block;margin-top:10px;font-size:12px;color:var(--muted);font-weight:600">Note <span style="font-weight:400">(optional, only approvers see it)</span><textarea id="fNote" maxlength="300" placeholder="e.g. family wedding, can swap if needed">${esc(F.note)}</textarea></label>
       <div class="prev" id="prev">${prevText()}</div>
-      <div style="margin-top:12px"><button class="btn go" id="send" ${PREV && PREV.days && PREV.days.length ? '' : 'disabled'}>Send to Rosena</button></div>` : '<div class="muted">No leave types are switched on yet. Rosena can choose which ones staff can ask for.</div>'}
+      <div style="margin-top:12px"><button class="btn go" id="send" ${PREV && PREV.days && PREV.days.length ? '' : 'disabled'}>Submit for approval</button></div>` : '<div class="muted">No leave types are switched on yet. They\'ll appear here once they\'re set up.</div>'}
     </div>
     <div class="card"><div class="k">Coming up</div>${upcoming.length ? `<div class="list">${upcoming.map(r => reqRow(r, true)).join('')}</div>` : '<div class="muted">Nothing booked.</div>'}</div>
     ${past.length ? `<div class="card"><div class="k">Past and other requests</div><div class="list">${past.slice(0, 25).map(r => reqRow(r, false)).join('')}</div></div>` : ''}`;
@@ -223,7 +222,7 @@ function reqRow(r, canCancel){
   const started = r.start_date <= MINE.today;
   const cancel = canCancel && (r.status === 'pending' || (r.status === 'approved' && !started));
   return `<div class="it"><div class="when">${range(r.start_date, r.end_date, r.part)}</div>
-    <div class="grow">${esc(r.leave_type_name)} · ${hrs(r.hours)} <span class="pill ${c}">${l}</span>${r.status === 'declined' && r.decline_reason ? `<div class="muted" style="font-size:13px">${esc(r.decline_reason)} · ${esc(r.decided_by || '')}</div>` : ''}${r.status === 'approved' && r.decided_by ? `<div class="muted" style="font-size:13px">Approved by ${esc(r.decided_by)}</div>` : ''}</div>
+    <div class="grow">${esc(r.leave_type_name)} · ${hrs(r.hours)} <span class="pill ${c}">${l}</span>${r.status === 'declined' && r.decline_reason ? `<div class="muted" style="font-size:13px">${esc(r.decline_reason)}</div>` : ''}</div>
     <div class="acts">${cancel ? `<button class="btn sm no" data-cancel="${r.id}">${r.status === 'pending' ? 'Withdraw' : 'Cancel'}</button>` : ''}</div></div>`;
 }
 function prevText(){
@@ -232,7 +231,7 @@ function prevText(){
   if (!PREV) return '<span class="muted">Working it out…</span>';
   if (!PREV.days.length) return '<span class="bad">Those dates don\'t include any of your working days.</span>';
   const d = PREV.days.length;
-  return `<b>${d} working day${d === 1 ? '' : 's'} · ${hrs(PREV.hours)}</b>${PREV.assumed ? ' <span class="muted">(at 8 hours a day)</span>' : ''}${PREV.others && PREV.others.length ? `<div class="warn">Also off on some of those days: ${esc([...new Set(PREV.others)].join(', '))}</div>` : ''}`;
+  return `<b>${d} working day${d === 1 ? '' : 's'} · ${hrs(PREV.hours)}</b>${PREV.clash ? `<div class="box" style="margin-top:8px">Just so you know, ${PREV.clash.same_team ? 'other people in your team have' : 'other members of staff have'} already booked time off on some of these dates. You can still submit it, but we'll need to review it and get back to you.</div>` : ''}`;
 }
 let prevTimer = null;
 function refreshPreview(){
@@ -254,8 +253,8 @@ function adminView(){
     return `<div class="req" id="r${r.id}"><div class="top"><div><span class="nm">${esc(r.name)}</span> · <span class="dt">${range(r.start_date, r.end_date, r.part)}</span></div><span class="pill p-warn">Waiting</span></div>
       <div class="meta">${esc(r.leave_type_name)} · ${(r.days || []).length} working day${(r.days || []).length === 1 ? '' : 's'} · asked ${new Date(r.requested_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
         ${r.balance != null ? `<br>Holiday left: <b>${hrs(r.balance)}</b> → <b class="${after < 0 ? 'bad' : ''}">${hrs(after)}</b> after this` : '<br><span class="warn">No holiday balance in Xero for them yet, so this won\'t book into payroll until it\'s set up</span>'}
-        ${r.overlaps.length ? `<br><span class="warn">Also off then: ${esc(r.overlaps.join(', '))}</span>` : ''}
-        ${r.assumed_hours ? '<br><span class="muted">Hours worked out at 8 a day, Mon–Fri (no working pattern in Xero). Change them below if that\'s wrong.</span>' : ''}
+        ${r.overlaps.length ? `<br><span class="warn">⚠ Also off then: ${esc(r.overlaps.join(', '))}</span><span class="muted"> (they've been told others are off, not who)</span>` : ''}
+        ${r.assumed_hours ? '<br><span class="muted">Hours worked out at 9 a day, Mon–Fri (no working pattern in Xero). Change them below if that\'s wrong.</span>' : ''}
         ${r.note ? `<br>Note: “${esc(r.note)}”` : ''}</div>
       <div class="acts"><label class="muted" style="font-size:13px">Hours <input class="h" type="number" step="0.25" min="0.25" value="${r.hours}" data-hours="${r.id}"></label>
         <button class="btn go" data-approve="${r.id}">Approve</button>
@@ -267,11 +266,12 @@ function adminView(){
       <td style="white-space:nowrap">${r.xero_leave_id ? '' : `<button class="btn sm" data-retry="${r.id}">Try again</button> `}<button class="btn sm no" data-cancel="${r.id}">Cancel</button></td></tr>`).join('')}</table></div>` : '<div class="muted">Nothing approved coming up.</div>';
   const st = A.staff;
   const setupIssues = st.filter(s => !s.linked || !s.has_pattern || !s.has_holiday).length;
-  const staffT = `<div class="scroll"><table><tr><th>Name</th><th>Xero payroll</th><th>Working days set</th><th>Holiday set up</th></tr>${st.map(s => `<tr><td>${esc(s.name)}</td><td>${s.linked ? esc(s.xero_name) : '<span class="bad">Not linked</span>'}</td>
-    <td>${s.has_pattern ? '<span class="good">Yes</span>' : '<span class="warn">No · using 8h Mon–Fri</span>'}</td><td>${s.has_holiday ? `<span class="good">${hrs(s.holiday)} left</span>` : '<span class="bad">No</span>'}</td></tr>`).join('')}</table></div>
-    <div class="muted" style="font-size:12px;margin-top:8px">Fix these in Xero: Payroll → Employees → person → <b>Employment → Working pattern</b>, and <b>Leave → add Holiday</b> with their entitlement. The system re-reads Xero every night at 4:50.</div>`;
+  const staffT = `<div class="scroll"><table><tr><th>Name</th><th>Team</th><th>Xero payroll</th><th>Working days set</th><th>Holiday set up</th></tr>${st.map(s => `<tr><td>${esc(s.name)}</td><td><input list="teamList" data-team="${esc(s.email)}" value="${esc(s.team || '')}" placeholder="e.g. Warehouse" style="width:130px"></td><td>${s.linked ? esc(s.xero_name) : '<span class="bad">Not linked</span>'}</td>
+    <td>${s.has_pattern ? '<span class="good">Yes</span>' : '<span class="warn">No · using 9h Mon–Fri</span>'}</td><td>${s.has_holiday ? `<span class="good">${hrs(s.holiday)} left</span>` : '<span class="bad">No</span>'}</td></tr>`).join('')}</table></div>
+    <datalist id="teamList">${[...new Set(['Warehouse', 'Drivers', 'Office', 'Sales', 'Trade counter', 'Wootton Bassett', ...st.map(s => s.team).filter(Boolean)])].map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <div class="muted" style="font-size:12px;margin-top:8px">Team is only used to warn staff when someone in the same team is already off. They're never told who. Fix the rest in Xero: Payroll → Employees → person → <b>Employment → Working pattern</b>, and <b>Leave → add Holiday</b> with their entitlement. The system re-reads Xero every night at 4:50.</div>`;
   const typesT = `<div class="row" style="display:flex;gap:14px;flex-wrap:wrap">${A.types.map(t => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-type="${esc(t.id)}" ${t.staff_can_request ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>
-    <div style="margin-top:10px"><button class="btn sm" id="saveTypes">Save</button> <span class="muted" style="font-size:12px">Sick and parental leave are best left to Rosena to add.</span></div>`;
+    <div style="margin-top:10px"><button class="btn sm" id="saveTypes">Save</button> <span class="muted" style="font-size:12px">Sick and parental leave are best added by an approver.</span></div>`;
   return `<div class="card"><div class="k">Waiting for approval</div>${pend}</div>
     <div class="card"><div class="k">Approved · coming up</div>${up}</div>
     <div class="card"><div class="k">Staff setup in Xero ${setupIssues ? `<span class="pill p-warn">${setupIssues} to sort</span>` : '<span class="pill p-good">All set</span>'}</div>${staffT}</div>
@@ -287,7 +287,7 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'send') {
     const b = e.target; b.disabled = true;
     try { await post({ action: 'request', type: F.type, start: F.start, end: F.end, part: F.start === F.end ? F.part : 'day', note: F.note });
-      toast('Sent to Rosena. You\'ll get a notification when it\'s approved.'); F = { type: F.type, start: '', end: '', part: 'day', note: '' }; PREV = null; await loadMine(); render(); }
+      toast('Submitted for approval. You\'ll get a notification once it\'s been reviewed.'); F = { type: F.type, start: '', end: '', part: 'day', note: '' }; PREV = null; await loadMine(); render(); }
     catch(err){ if (err.message !== 'locked') { toast(err.message, true); b.disabled = false; } }
     return;
   }
@@ -310,6 +310,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'fType') F.type = e.target.value;
   if (e.target.id === 'fStart') { F.start = e.target.value; if (!F.end || F.end < F.start) F.end = F.start; if (F.start !== F.end) F.part = 'day'; render(); refreshPreview(); }
+  if (e.target.dataset && e.target.dataset.team != null) { const inp = e.target;
+    post({ action: 'team', email: inp.dataset.team, team: inp.value }).then(() => toast('Team saved')).catch(err => { if (err.message !== 'locked') toast(err.message, true); }); }
   if (e.target.id === 'fEnd') { F.end = e.target.value; if (F.start !== F.end) F.part = 'day'; render(); refreshPreview(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'fNote') F.note = e.target.value; });
